@@ -1,0 +1,9 @@
+package io.github.heatwaveqc.tyr.template;
+
+import net.neoforged.fml.common.Mod;
+
+/** Deliberately minimal entrypoint. Product registration belongs in its own modules. */
+@Mod(ModIdentity.ID)
+public final class TyrMod {
+    public TyrMod() {}
+}

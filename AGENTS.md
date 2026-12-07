@@ -1,0 +1,17 @@
+# Tyr-Mod-Template — agent bootstrap
+Shared repository: heatwaveqc/Tyr-Development-Standards
+Governance ref: main (resolve full SHA at session startup)
+Profile: Minecraft
+
+Resolve current [shared main](https://github.com/heatwaveqc/Tyr-Development-Standards/blob/main/AGENTS.md) SHA at startup; retrieve shared core, applicable routes and Minecraft profile at that exact SHA. Recheck before mutations/build decisions, material scope changes and handoff; reload at a safe transaction boundary. If unavailable stop affected mutations. Follow [adoption and downstream review](https://github.com/heatwaveqc/Tyr-Development-Standards/blob/main/workflows/adoption.md) and [integration-manager role](https://github.com/heatwaveqc/Tyr-Development-Standards/blob/main/roles/integration-manager.md). Before build selection/dispatch, flag open standards-review issues, applicable tooling upgrades, compatibility gaps, owner and next action. Executable CI/build tooling and software artifact pins remain immutable; preserve stricter local authority and QA gates.
+
+Read local normative instructions only from the repository's current main; resolve its exact SHA alongside shared main. Non-main instruction copies are non-authoritative; intentional governance changes target main through review. Correct stale copies in ordinary reconciliation, without a separate pointer audit.
+
+## Local contract
+- Purpose: reusable first-party NeoForge starter, no product gameplay. Keep reusable CI/release/dispatch policy in Development Standards. Product identity and ownership must be explicitly initialized in each derivative.
+- Writer: Tyr Dev ecosystem integration manager for owner-approved template setup; owner controls design, license exceptions, releases and destructive actions. Descendants require their own local authority, not inherited delegation. For an owner-approved activated derivative, its local AGENTS and integration operations explicitly delegate ordinary own-scope feature review, synchronized exact handoff and trusted binding, bounded authenticated grant while CI may be pending, successful exact required CI before protected execution and readback to the accountable coding agent under Standards #103 (2026-12-05). Coordinate a single active target reservation and route sensitive scope and genuine exceptions to the designated integrator. This neutral template grants no product authority, activation, controller or release rights.
+- Branches: main only permanent; issue-linked reviewed PRs; exact candidate evidence.
+- Checks: Java 21 / Gradle 9.2.1 / Minecraft 1.21.1 / NeoForge 21.1.265; nonempty passing JUnit and real JAR/provenance via full shared CI. Reviewed non-build Markdown modifications can use the exact-main baseline lane; the release rehearsal is separate. Sensitive policy review remains required. No gameplay claim.
+- License: MIT default for original Tyr code where authorized; preserve all upstream licenses/attribution and component-specific terms. Use TMM's project-credit convention (heatwaveqc, ChatGPT, and contributors; AI credit not legal authorship). No blanket relicensing.
+- Release: template rehearsal only. Product release/dispatch callers installed only after actual identity, console issue and local contract configured; distribution disabled until rights clearance, owner exact-version authorization and manual publication. No full game boot/pack assembly.
+- Work ledger: bootstrap and template setup #1; pinned shared status labels, text fallback when unavailable. No automatic branch retirement or admin changes.
