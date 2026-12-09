@@ -9,12 +9,15 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
     version = project.neo_version
     mods { "${mod_id}" { sourceSet(sourceSets.main) } }
+    // Match Tyr Progression's pinned ModDevGradle native JUnit contract.
+    // Load the actual FML classes for annotation/registry tests without launching a game.
+    unitTest {
+        enable()
+        testedMod = mods.getByName(project.mod_id)
+    }
 }
 repositories { mavenCentral() }
 dependencies {
-    // The identity test reads the actual compiled NeoForge @Mod annotation.
-    // Reuse the production compile classpath (same pinned loader), not a second loader dependency.
-    testImplementation sourceSets.main.compileClasspath
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
