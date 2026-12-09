@@ -67,11 +67,23 @@ public final class ProductionPlanner {
     public static Optional<Plan> plan(ProductionRecipe recipe, List<Reservoir> reservoirs,
                                       Map<ResourceKey, Long> operatingCosts,
                                       Predicate<Outcome> outputFits, RandomGenerator random) {
+        return plan(recipe, reservoirs, operatingCosts, VirtualWear.NONE, outputFits, random);
+    }
+
+    /** Full potential wear is preflighted before binding any random result. */
+    public static Optional<Plan> plan(ProductionRecipe recipe, List<Reservoir> reservoirs,
+                                      Map<ResourceKey, Long> operatingCosts, VirtualWear wear,
+                                      Predicate<Outcome> outputFits, RandomGenerator random) {
         Objects.requireNonNull(recipe);
+        Objects.requireNonNull(wear);
         Objects.requireNonNull(outputFits);
         Objects.requireNonNull(random);
         var sorted = ordered(reservoirs);
-        var costs = Map.copyOf(operatingCosts);
+        var fixedCosts = Map.copyOf(operatingCosts);
+        if (fixedCosts.values().stream().anyMatch(value -> value <= 0))
+            throw new IllegalArgumentException("Operating costs must be positive or absent");
+        var costs = new LinkedHashMap<>(fixedCosts);
+        wear.maximumCosts().forEach((key, value) -> costs.merge(key, value, Math::addExact));
         if (costs.values().stream().anyMatch(value -> value <= 0))
             throw new IllegalArgumentException("Operating costs must be positive or absent");
         if (!recipe.outputs().stream().allMatch(outputFits)) return Optional.empty();
@@ -89,12 +101,14 @@ public final class ProductionPlanner {
             if (selected.size() != needs.size()) continue;
 
             Outcome outcome = chooseOutcome(recipe.outputs(), random);
+            var actualOperating = new LinkedHashMap<>(fixedCosts);
+            wear.rollCosts(random).forEach((key, value) -> actualOperating.merge(key, value, Math::addExact));
             var allocations = new ArrayList<Allocation>();
             for (int j = 0; j < needs.size(); j++) {
                 Need need = needs.get(j);
                 int chance = need.requirement() == null ? 0 : need.requirement().chanceFor(outcome);
                 boolean consume = chance == CERTAIN || (chance > 0 && random.nextInt(CERTAIN) < chance);
-                long debit = Math.addExact(need.operatingAmount(), consume ? need.baseAmount() : 0);
+                long debit = Math.addExact(actualOperating.getOrDefault(need.resource(), 0L), consume ? need.baseAmount() : 0);
                 allocations.add(new Allocation(selected.get(j).id(), need.resource(), need.total(), debit));
             }
             return Optional.of(new Plan(i, outcome, allocations));
