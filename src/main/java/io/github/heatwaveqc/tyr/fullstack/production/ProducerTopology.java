@@ -13,11 +13,24 @@ public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face ex
         }
     }
 
-    public record Slot(String id, Role role, int capacity, Set<Face> insert, Set<Face> extract) {
+    /** Fluid capacity and access are independent of item capacity/access. */
+    public record FluidPort(int capacity, Set<Face> fill, Set<Face> drain) {
+        public FluidPort {
+            if (capacity <= 0) throw new IllegalArgumentException("Invalid fluid capacity");
+            fill = Set.copyOf(fill);
+            drain = Set.copyOf(drain);
+        }
+    }
+
+    public record Slot(String id, Role role, int capacity, Set<Face> insert, Set<Face> extract, FluidPort fluid) {
+        public Slot(String id, Role role, int capacity, Set<Face> insert, Set<Face> extract) {
+            this(id,role,capacity,insert,extract,null);
+        }
         public Slot {
             validateId(id);
             Objects.requireNonNull(role);
             if (capacity < 1) throw new IllegalArgumentException("Invalid slot capacity: " + id);
+            if (fluid != null && role != Role.SOCKET) throw new IllegalArgumentException("Fluid port requires socket");
             insert = Set.copyOf(insert);
             extract = Set.copyOf(extract);
             if (role == Role.PRODUCT && !insert.isEmpty())
