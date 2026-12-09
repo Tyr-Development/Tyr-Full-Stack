@@ -84,6 +84,22 @@ class ProducerHybridExportTest {
         assertEquals(82,inv.count("product"));
     }
 
+    @Test void revocationDuringSimulationPreventsExecution() {
+        var inv=new ProducerInventory(layout(),()->{});
+        inv.appendPaidProduct("product",new ItemStack(Items.STONE),64);
+        var live=new AtomicBoolean(true);
+        var receiver=new ItemStackHandler(1) {
+            @Override public ItemStack insertItem(int slot,ItemStack stack,boolean simulate) {
+                if (!simulate) fail("Access revoked before execute");
+                live.set(false);
+                return ItemStack.EMPTY;
+            }
+        };
+        assertEquals(0,inv.exportTo(receiver,live::get));
+        assertEquals(64,inv.count("product"));
+        assertEquals(0,inv.uncertainExport("product"));
+    }
+
     @Test void uncertainExportIsQuarantinedAcrossReloadAndCannotReenter() {
         var inv=new ProducerInventory(layout(),()->{});
         inv.appendPaidProduct("product",new ItemStack(Items.STONE),100);

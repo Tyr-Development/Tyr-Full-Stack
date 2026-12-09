@@ -270,10 +270,22 @@ public final class ProducerInventory {
                 for (int dest=0;dest<slots;dest++) {
                     if (!live.getAsBoolean()) return moved;
                     var offered=buffer.identity().stack(amount);
-                    ItemStack simulated=receiver.insertItem(dest,offered.copy(),true);
-                    if (accepted(offered,simulated)==0) continue;
+                    try {
+                        ItemStack simulated=receiver.insertItem(dest,offered.copy(),true);
+                        if (accepted(offered,simulated)==0) continue;
+                    } catch (RuntimeException invalidQuote) {
+                        // A quote is required to be side-effect-free by the native contract.
+                        return moved;
+                    }
+                    if (!live.getAsBoolean()) return moved;
                     exportPending[i]=amount;
                     changed.run();
+                    if (!live.getAsBoolean()) {
+                        // No execute was attempted, so this marker can be safely cleared.
+                        exportPending[i]=0;
+                        changed.run();
+                        return moved;
+                    }
                     int accepted;
                     try {
                         accepted=accepted(offered,receiver.insertItem(dest,offered.copy(),false));

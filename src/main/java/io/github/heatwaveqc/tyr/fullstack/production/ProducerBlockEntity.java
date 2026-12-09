@@ -60,9 +60,13 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         BooleanSupplier allowed=() -> live() && inventory==captured && current==getLevel()
             && current.hasChunkAt(target) && authorizedTarget.test(target,side.getOpposite());
         if (!allowed.getAsBoolean()) return 0;
+        var targetState=current.getBlockState(target);
+        var targetEntity=current.getBlockEntity(target);
         var receiver=current.getCapability(Capabilities.ItemHandler.BLOCK,target,side.getOpposite());
         if (receiver==null) return 0;
-        return captured.exportTo(receiver,allowed);
+        return captured.exportTo(receiver,() -> allowed.getAsBoolean()
+            && current.getBlockState(target)==targetState && current.getBlockEntity(target)==targetEntity
+            && (targetEntity==null || !targetEntity.isRemoved()));
     }
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
