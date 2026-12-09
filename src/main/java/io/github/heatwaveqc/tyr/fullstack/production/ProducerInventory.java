@@ -61,11 +61,17 @@ public final class ProducerInventory {
 
     /** Caller must first prove exact payment; this method is not exposed through automation. */
     boolean appendPaidProduct(String id, ItemStack item, long amount) {
+        if (!appendForSettlement(id,item,amount)) return false;
+        changed.run();
+        return true;
+    }
+
+    /** Runtime uses this only in a no-callback transition that also clears its bound journal. */
+    boolean appendForSettlement(String id, ItemStack item, long amount) {
         if (!canAppendProduct(id, item, amount)) return false;
         int index = topology.index(id);
         contents.set(index, contents.get(index).append(new Identity(item), item.getMaxStackSize(), amount,
             topology.slots().get(index).capacity()).orElseThrow());
-        changed.run();
         return true;
     }
 
