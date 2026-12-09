@@ -1,4 +1,4 @@
-package io.github.heatwaveqc.tyr.template;
+package io.github.heatwaveqc.tyr.fullstack;
 
 import net.neoforged.fml.common.Mod;
 
