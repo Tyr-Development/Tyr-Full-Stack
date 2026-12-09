@@ -1,6 +1,6 @@
 # Repository settings — Tyr Full Stack
 
-Fresh owner-local readback after the owner-approved transfer on 2026-12-09. Repository **1487436489** is now **Tyr-Development/Tyr-Full-Stack**, owner organization **365746652**. [Transfer/readback receipt](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7563326056). Former personal-namespace records remain in Git/issue history; they are not substituted for this current verification.
+Verified organization repository1487436489, owner365746652. Transfer retained repository identity and existing work. Product activation PR4 is merged; full actual product-main CI48391067288 passed. [Queue administration readback](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262).
 
 <!-- tyr-settings:begin -->
 ```json
@@ -118,10 +118,10 @@ Fresh owner-local readback after the owner-approved transfer on 2026-12-09. Repo
     },
     "repository.allow_auto_merge": {
       "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
-      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7563326056",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
       "kind": "nonsecret",
-      "value": false,
-      "verified_at": "2026-12-09T19:35:05Z",
+      "value": true,
+      "verified_at": "2026-12-09T20:00:23Z",
       "verified_by": "heatwaveqc",
       "workstream": "Full Stack approved organization migration / Standards #135"
     },
@@ -197,6 +197,78 @@ Fresh owner-local readback after the owner-approved transfer on 2026-12-09. Repo
       "verified_by": "heatwaveqc",
       "workstream": "Full Stack approved organization migration / Standards #135"
     },
+    "repository.merge_queue_check_response_timeout_minutes": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": 30,
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_enabled": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": true,
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_grouping_strategy": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": "ALLGREEN",
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_max_entries_to_build": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": 2,
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_max_entries_to_merge": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": 2,
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_merge_method": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": "MERGE",
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_min_entries_to_merge": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": 1,
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
+    "repository.merge_queue_min_entries_to_merge_wait_minutes": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7564013262",
+      "kind": "nonsecret",
+      "value": 0,
+      "verified_at": "2026-12-09T20:00:23Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Full Stack approved organization migration / Standards #135"
+    },
     "repository.owner_id": {
       "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
       "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7563326056",
@@ -229,9 +301,9 @@ Fresh owner-local readback after the owner-approved transfer on 2026-12-09. Repo
 ```
 <!-- tyr-settings:end -->
 
-## Effective protection
+## Governance and provenance
 
-Protect Main **29132876** carried over active for refs/heads/main. Required PRs, zero native approval count plus the platform unattributed-change safeguard, merge-only branch method, no bypass actors, deletion/non-fast-forward restrictions, and strict GitHub Actions app15368 **module / verify** remain enforced. The org-only disabled empty review-dismissal metadata is not an added bypass or weaker check. Exact post-transfer effective rules:
+Protect Main29132876 is active for refs/heads/main with no bypass actors. Exact effective live branch rules after the approved queue activation:
 
 ```json
 [
@@ -284,20 +356,29 @@ Protect Main **29132876** carried over active for refs/heads/main. Required PRs,
     "ruleset_source_type": "Repository",
     "ruleset_source": "Tyr-Development/Tyr-Full-Stack",
     "ruleset_id": 29132876
+  },
+  {
+    "type": "merge_queue",
+    "parameters": {
+      "merge_method": "MERGE",
+      "max_entries_to_build": 2,
+      "min_entries_to_merge": 1,
+      "max_entries_to_merge": 2,
+      "min_entries_to_merge_wait_minutes": 0,
+      "grouping_strategy": "ALLGREEN",
+      "check_response_timeout_minutes": 30
+    },
+    "ruleset_source_type": "Repository",
+    "ruleset_source": "Tyr-Development/Tyr-Full-Stack",
+    "ruleset_id": 29132876
   }
 ]
 ```
 
-## Scoped policy and provenance
+Auto-merge is enabled for native queue admission. Owner-approved TMT trusted-connector policy requires exact reviewed head and immediate pre/post SHA/queue checks, cumulative native group CI and verified merge/main CI. There is no atomic expected-head guarantee; explicit dequeue or verified close/removal is required for cancellation, and draft conversion does not cancel admission. See current integration operations. Initial hosted merge-group acceptance is recorded separately in the linked workstream receipt; settings alone are not a completed pilot.
 
-Numbered patterns_allowed_N fields are the exact ordered array observed from GitHub, represented as bounded scalars. Both CI pins are immutable: d2c0c3bf for neutral bootstrap and accepted #129 source36e5713e used by activation PR4. No broad external-owner wildcard is permitted by the repository policy. Default workflow token is read-only and cannot approve PRs.
+Numbered patterns_allowed_N fields preserve the exact ordered observed array as bounded scalars. Both immutable CI allowances remain: neutral bootstrap d2c0c3bf and product36e5713e. Default token is read-only and cannot approve PRs. Repository selected dependency policy is narrower than the organization policy. Organization readback was supplied by the owner: all repositories enabled, all actions/reusable workflows allowed, no organization rules targeting this repository. This is an owner UI attestation, not an invented successful org API response; no credential scope was added.
 
-Organization policy was supplied separately by the owner UI readback: Actions enabled for all repositories, all actions/reusable workflows allowed, no org-level rules targeting this repository. This is owner-supplied verification, not an invented successful org API response; no added credential scopes. The repository intentionally retains its narrower selected policy.
+Distribution remains explicitly false. Release rehearsal workflow444529249 remains disabled_manually. No secrets, environments or releases were provisioned. No legacy integration controller is installed. No distribution, staging, publication, client launch or full modpack build is authorized by these settings.
 
-Owner explicitly chose the TMT trusted-connector admission policy: exact reviewed head checked before/after admission, actual native group CI and merge readback, explicit dequeue or verified close/removal readback for cancellation. This is not atomic expected-head admission, draft conversion is not cancellation, and no late cancellation guarantee is made. Native GraphQL exact-head operations remain available where applicable.
-
-## Initial onboarding remains gated
-
-Transfer and administrative bootstrap are verified. Product identity/source activation is independently owned in PR4; current main still has neutral template identity until that protected source change is accepted. Queue and auto-merge remain OFF until actual full product main CI and merge_group CI/source review are verified. No legacy controller is installed. Distribution is explicitly false; inherited release-rehearsal workflow444529249 remains disabled. No stored secrets, deployment environments or public releases were created. No stage/publication, artifact distribution, client launch or full pack build is authorized here.
-
-All four pre-transfer head refs and both open PR identities/head SHAs were preserved at transfer. Design PR2 and Geomancy3 retain their original workstream ownership. Source fixes and identity activation are not replaced or accepted by this settings-only mirror. The initial protected-main CI baseline was47888608160; personal-namespace mirrorPR5 passed48384988585 and merged d0796bef before transfer. Post-transfer source CI must establish its own actual organization/product evidence.
+Design PR2 and Geomancy3 retain existing ownership. Transfer refs and PR identities were preserved. Product activation PR4 merged at6f19ebe0053964ff52cfd9d123cd73e05be92abd after full product verification; exact main run48391067288 succeeded. Org mirror PR6 merged1c999439f7771c812666c5fb203dd840b517004f. Existing scalar entries retain their individually dated fresh-transfer readback; changed/new queue entries carry the linked current administrative receipt.
