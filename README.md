@@ -1,12 +1,7 @@
-# Tyr Mod Template
+# Tyr Full Stack
 
-By heatwaveqc, ChatGPT, and the Tyr contributors. A buildable starter for independently versioned Tyr Minecraft mods. Java 21, Minecraft 1.21.1, NeoForge 21.1.265, Gradle 9.2.1, ModDevGradle 2.0.148. The neutral starter has no gameplay, no bundled game assets, and no production dependency on other Tyr mods.
+By heatwaveqc, ChatGPT, and the Tyr contributors. A standalone NeoForge module for reusable data-driven gameplay capabilities. Geomantic Font is the first planned capability; see [#3](https://github.com/heatwaveqc/Tyr-Full-Stack/issues/3). This bootstrap establishes the real native identity and development infrastructure, not gameplay readiness.
 
-## Create a product
-1. Use this repository as a GitHub template (owner must enable the template flag).
-2. Follow [product onboarding](docs/ONBOARDING.md): give the new repo a native identity and local governance; create its own owner dispatch console; use the existing central provisioning generator for actual CI/release/dispatch callers. Do not publish the neutral template or copy a console issue number from another repo.
-3. Run the exact reviewed product candidate through real compilation, tests, JAR and rehearsal. Separate runtime acceptance and release authorization.
+Java 21, Minecraft 1.21.1, NeoForge 21.1.265, Gradle 9.2.1, ModDevGradle 2.0.148. Local check: `gradle --no-daemon --rerun-tasks check jar`. Required CI checks the exact candidate, tests and native JAR. Release rehearsal is separate; distribution is not enabled.
 
-Local check: with JDK 21 and Gradle 9.2.1, `gradle --no-daemon --rerun-tasks check jar`. CI uses the centrally pinned module workflow. Starter release caller is rehearsal-only until product initialization. No public JAR or game launch is triggered by ordinary CI.
-
-Original software is MIT; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Preserve component-specific and upstream obligations. See [Development Standards](https://github.com/heatwaveqc/Tyr-Development-Standards) for canonical engineering policy.
+Original software is MIT; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See [Development Standards](https://github.com/heatwaveqc/Tyr-Development-Standards) and [local integration operations](docs/INTEGRATION-OPERATIONS.md).

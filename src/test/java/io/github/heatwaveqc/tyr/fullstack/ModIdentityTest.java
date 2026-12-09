@@ -1,4 +1,4 @@
-package io.github.heatwaveqc.tyr.template;
+package io.github.heatwaveqc.tyr.fullstack;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -7,7 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ModIdentityTest {
     @Test void identityIsValid() {
-        assertTrue(ModIdentity.ID.matches("[a-z][a-z0-9_]+"));
+        assertEquals("tyr_full_stack", ModIdentity.ID);
+        assertEquals(ModIdentity.ID, TyrMod.class.getAnnotation(net.neoforged.fml.common.Mod.class).value());
     }
 
     @Test void generatedNativeMetadataMatchesEntrypoint() throws Exception {
@@ -16,6 +17,9 @@ class ModIdentityTest {
             String metadata = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             assertTrue(metadata.contains("modId=\"" + ModIdentity.ID + "\""));
             assertTrue(metadata.contains("license=\"MIT\""));
+            assertTrue(metadata.contains("displayName=\"Tyr Full Stack\""));
+            assertTrue(metadata.contains("[[dependencies.tyr_full_stack]]"));
+            assertFalse(metadata.contains("tyr_template"));
             assertFalse(metadata.contains("$" + "{mod_id}"));
         }
     }

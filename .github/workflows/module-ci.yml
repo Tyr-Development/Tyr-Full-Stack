@@ -2,6 +2,8 @@ name: Module CI
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -10,10 +12,7 @@ permissions:
   actions: read
 jobs:
   module:
-    uses: heatwaveqc/Tyr-Development-Standards/.github/workflows/standalone-module-ci.yml@d2c0c3bf339dc53b7a30ef6e0a99a45ca74f795c
+    uses: heatwaveqc/Tyr-Development-Standards/.github/workflows/standalone-module-ci.yml@36e5713e7b2de10575a1bc8d4064c3e01ddba1be
     with:
       gradle_version: '9.2.1'
-      mod_id: tyr_template
-      nonbuild_markdown_paths: |
-        AGENTS.md
-        docs/ONBOARDING.md
+      mod_id: tyr_full_stack

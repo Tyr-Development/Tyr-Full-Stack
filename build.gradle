@@ -9,6 +9,12 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
     version = project.neo_version
     mods { "${mod_id}" { sourceSet(sourceSets.main) } }
+    // Match Tyr Progression's pinned ModDevGradle native JUnit contract.
+    // Load the actual FML classes for annotation/registry tests without launching a game.
+    unitTest {
+        enable()
+        testedMod = mods.getByName(project.mod_id)
+    }
 }
 repositories { mavenCentral() }
 dependencies {

@@ -1,6 +1,6 @@
 # Tyr Full Stack — design philosophy
 
-Owner-approved design direction, 2026-12-07. Work ledger: [#1](https://github.com/heatwaveqc/Tyr-Full-Stack/issues/1).
+Owner-approved design direction, 2026-12-07. Work ledger: [#1](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1).
 
 ## Purpose
 
@@ -81,4 +81,4 @@ Tyr Library supplies neutral reusable services where justified by consumer needs
 
 Develop coherent vertical capabilities with cross-stack reuse rather than four isolated Java implementations. Preserve multiple ways to accomplish tasks, meaningful differences in operation, and early labor-intensive to advanced efficient/automatable progression where appropriate. Functional parity is breadth, not identical throughput, recipes or costs. Establish each stack's intended identity and distinguish mandatory shared behavior from its own thematic tradeoffs. Reuse existing Tyr/platform mechanisms before creating new ones.
 
-This design record approves philosophy, scope boundaries and completion criteria only. It does not authorize gameplay implementation, specific schemas/classes, asset production, dependency pins, runtime integration, release, or product onboarding changes. The template's current governance remains in effect until separately reviewed product initialization.
+This design record approves philosophy, scope boundaries and completion criteria only. It does not authorize gameplay implementation, specific schemas/classes, asset production, dependency pins, runtime integration, release, or product onboarding changes. Current product governance is defined by the repository's main AGENTS.md and integration operations; feature-specific authorization remains separate from this design record.
