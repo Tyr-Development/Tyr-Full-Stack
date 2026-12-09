@@ -1,0 +1,84 @@
+package io.github.heatwaveqc.tyr.fullstack.production;
+
+import java.util.Objects;
+import java.util.function.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.items.IItemHandler;
+import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.Slot;
+
+/**
+ * Native persistence/liveness bridge for a future registered producer type.
+ * Concrete owner must supply claims, recipe acceptance, ticking, drops and payment commitment.
+ * No public block, ticker or capability registration is enabled by this class alone.
+ */
+public abstract class ProducerBlockEntity extends BlockEntity {
+    private final ProducerTopology topology;
+    private ProducerInventory inventory;
+
+    protected ProducerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ProducerTopology topology) {
+        super(type,pos,state);
+        this.topology=Objects.requireNonNull(topology);
+        this.inventory=new ProducerInventory(topology,this::setChanged);
+    }
+
+    protected final ProducerInventory inventory() { return inventory; }
+    protected final boolean live() {
+        Level current=getLevel();
+        return current!=null && !current.isClientSide && !isRemoved()
+            && current.hasChunkAt(getBlockPos()) && current.getBlockEntity(getBlockPos())==this;
+    }
+
+    protected final IItemHandler itemCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,ItemStack> accepts) {
+        var captured=inventory;
+        return captured.view(side,() -> live() && inventory==captured && access.getAsBoolean(),accepts);
+    }
+
+    protected final IFluidHandler fluidCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,FluidStack> accepts) {
+        var captured=inventory;
+        return captured.fluidView(side,() -> live() && inventory==captured && access.getAsBoolean(),accepts);
+    }
+
+    /** Never look up a neighbor in an unloaded chunk or bypass owner-provided target authorization. */
+    protected final int exportProducts(BiPredicate<BlockPos,Direction> authorizedTarget) {
+        if (!live() || topology.exportFace()==null) return 0;
+        var side=Direction.valueOf(topology.exportFace().name());
+        var target=getBlockPos().relative(side);
+        var current=getLevel();
+        var captured=inventory;
+        BooleanSupplier allowed=() -> live() && inventory==captured && current==getLevel()
+            && current.hasChunkAt(target) && authorizedTarget.test(target,side.getOpposite());
+        if (!allowed.getAsBoolean()) return 0;
+        var targetState=current.getBlockState(target);
+        var targetEntity=current.getBlockEntity(target);
+        var receiver=current.getCapability(Capabilities.ItemHandler.BLOCK,target,side.getOpposite());
+        if (receiver==null) return 0;
+        return captured.exportTo(receiver,() -> allowed.getAsBoolean()
+            && current.getBlockState(target)==targetState && current.getBlockEntity(target)==targetEntity
+            && (targetEntity==null || !targetEntity.isRemoved()));
+    }
+
+    @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag,registries);
+        tag.put("producer_inventory",inventory.save(registries));
+    }
+
+    @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag,registries);
+        if (tag.contains("producer_inventory")) {
+            if (!tag.contains("producer_inventory",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer inventory");
+            inventory=ProducerInventory.restore(topology,this::setChanged,registries,tag.getCompound("producer_inventory"));
+        } else inventory=new ProducerInventory(topology,this::setChanged);
+    }
+}

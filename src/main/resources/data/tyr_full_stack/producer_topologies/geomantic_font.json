@@ -8,12 +8,18 @@
     {
       "id": "ns_a",
       "role": "socket",
-      "capacity": 1
+      "capacity": 1,
+      "fluid": {
+        "capacity": 1000
+      }
     },
     {
       "id": "ns_b",
       "role": "socket",
-      "capacity": 1
+      "capacity": 1,
+      "fluid": {
+        "capacity": 1000
+      }
     },
     {
       "id": "ns_modifier",
@@ -51,12 +57,18 @@
     {
       "id": "ew_a",
       "role": "socket",
-      "capacity": 1
+      "capacity": 1,
+      "fluid": {
+        "capacity": 1000
+      }
     },
     {
       "id": "ew_b",
       "role": "socket",
-      "capacity": 1
+      "capacity": 1,
+      "fluid": {
+        "capacity": 1000
+      }
     },
     {
       "id": "ew_modifier",

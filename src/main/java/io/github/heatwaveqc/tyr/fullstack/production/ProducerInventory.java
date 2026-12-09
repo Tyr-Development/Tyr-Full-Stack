@@ -9,6 +9,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 
 /**
@@ -20,11 +22,17 @@ public final class ProducerInventory {
     private final ProducerTopology topology;
     private final List<BulkOutput<Identity>> contents;
     private final Runnable changed;
+    private final List<FluidStack> fluids;
+    // A positive pending offer quarantines that buffer until explicitly reconciled.
+    private final int[] exportPending;
+    private boolean exporting;
 
     public ProducerInventory(ProducerTopology topology, Runnable changed) {
         this.topology = Objects.requireNonNull(topology);
         this.changed = Objects.requireNonNull(changed);
         contents = new ArrayList<>(Collections.nCopies(topology.slots().size(), BulkOutput.empty()));
+        fluids = new ArrayList<>(Collections.nCopies(topology.slots().size(), FluidStack.EMPTY));
+        exportPending = new int[topology.slots().size()];
     }
 
     private static final class Identity {
@@ -40,14 +48,14 @@ public final class ProducerInventory {
     public long count(String id) { return contents.get(topology.index(id)).count(); }
 
     public boolean congested(Channel channel) {
-        return channel.outputs().stream().anyMatch(id -> contents.get(topology.index(id)).congested());
+        return channel.outputs().stream().anyMatch(id -> exportPending[topology.index(id)] > 0 || contents.get(topology.index(id)).congested());
     }
 
     /** Internal production-side admission only, not a payment receipt. */
     boolean canAppendProduct(String id, ItemStack item, long amount) {
         int index = topology.index(id);
         var slot = topology.slots().get(index);
-        return slot.role() == Role.PRODUCT && !item.isEmpty()
+        return !exporting && exportPending[index] == 0 && slot.role() == Role.PRODUCT && !item.isEmpty()
             && contents.get(index).canAppend(new Identity(item), item.getMaxStackSize(), amount, slot.capacity());
     }
 
@@ -66,16 +74,23 @@ public final class ProducerInventory {
                              BiPredicate<Slot, ItemStack> accepts) {
         Objects.requireNonNull(authorized);
         Objects.requireNonNull(accepts);
-        return new Handler(Face.of(side), authorized, accepts);
+        return new Handler(Face.of(side), false, authorized, accepts);
+    }
+
+    /** Separate authorized menu access; product insertion remains forbidden. */
+    public IItemHandler manualView(BooleanSupplier authorized, BiPredicate<Slot,ItemStack> accepts) {
+        return new Handler(Face.UNSIDED,true,Objects.requireNonNull(authorized),Objects.requireNonNull(accepts));
     }
 
     private final class Handler implements IItemHandler {
         private final Face face;
+        private final boolean manual;
         private final BooleanSupplier authorized;
         private final BiPredicate<Slot, ItemStack> accepts;
 
-        private Handler(Face face, BooleanSupplier authorized, BiPredicate<Slot, ItemStack> accepts) {
+        private Handler(Face face, boolean manual, BooleanSupplier authorized, BiPredicate<Slot, ItemStack> accepts) {
             this.face = face;
+            this.manual = manual;
             this.authorized = authorized;
             this.accepts = accepts;
         }
@@ -83,8 +98,8 @@ public final class ProducerInventory {
         private boolean valid(int slot) { return slot >= 0 && slot < contents.size(); }
         private Slot spec(int slot) { return topology.slots().get(slot); }
         private boolean visible(int slot) {
-            return valid(slot) && authorized.getAsBoolean()
-                && (spec(slot).insert().contains(face) || spec(slot).extract().contains(face));
+            return valid(slot) && !exporting && exportPending[slot] == 0 && authorized.getAsBoolean()
+                && (manual || spec(slot).insert().contains(face) || spec(slot).extract().contains(face));
         }
 
         @Override public int getSlots() { return contents.size(); }
@@ -112,7 +127,7 @@ public final class ProducerInventory {
         }
 
         @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (amount <= 0 || !valid(slot) || !authorized.getAsBoolean() || !spec(slot).extract().contains(face))
+            if (amount <= 0 || !visible(slot) || (!manual && !spec(slot).extract().contains(face)))
                 return ItemStack.EMPTY;
             var buffer = contents.get(slot);
             int offered = buffer.offer(amount);
@@ -130,16 +145,179 @@ public final class ProducerInventory {
         }
 
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return valid(slot) && !stack.isEmpty() && authorized.getAsBoolean()
-                && spec(slot).role() != Role.PRODUCT && spec(slot).insert().contains(face)
+            return visible(slot) && !stack.isEmpty() && fluids.get(slot).isEmpty()
+                && spec(slot).role() != Role.PRODUCT && (manual || spec(slot).insert().contains(face))
                 && accepts.test(spec(slot), stack.copy());
         }
+    }
+
+    /** Defensive snapshot for recipe matching/appearance, not an external reservoir. */
+    public FluidStack socketFluid(String id) { return fluids.get(topology.index(id)).copy(); }
+
+    public IFluidHandler fluidView(Direction side, BooleanSupplier authorized,
+                                   BiPredicate<Slot,FluidStack> accepts) {
+        return new FluidView(Face.of(side),false,null,authorized,accepts);
+    }
+
+    /** A menu/bucket operation targets exactly one logical socket. */
+    public IFluidHandler manualFluidView(String id, BooleanSupplier authorized,
+                                         BiPredicate<Slot,FluidStack> accepts) {
+        int index = topology.index(id);
+        if (topology.slots().get(index).fluid() == null) throw new IllegalArgumentException("Not a fluid socket");
+        return new FluidView(Face.UNSIDED,true,index,authorized,accepts);
+    }
+
+    private final class FluidView implements IFluidHandler {
+        private final Face face;
+        private final boolean manual;
+        private final List<Integer> tanks;
+        private final BooleanSupplier authorized;
+        private final BiPredicate<Slot,FluidStack> accepts;
+        FluidView(Face face, boolean manual, Integer selected, BooleanSupplier authorized,
+                  BiPredicate<Slot,FluidStack> accepts) {
+            this.face = face;
+            this.manual = manual;
+            this.authorized = Objects.requireNonNull(authorized);
+            this.accepts = Objects.requireNonNull(accepts);
+            var ids = new ArrayList<Integer>();
+            for (int i=0;i<topology.slots().size();i++)
+                if (topology.slots().get(i).fluid()!=null && (selected==null || selected==i)) ids.add(i);
+            tanks = List.copyOf(ids);
+        }
+        private boolean valid(int tank) { return tank >= 0 && tank < tanks.size(); }
+        private Slot slot(int tank) { return topology.slots().get(tanks.get(tank)); }
+        private boolean permitted(int tank, boolean fill) {
+            return valid(tank) && !exporting && authorized.getAsBoolean()
+                && (manual || (fill ? slot(tank).fluid().fill() : slot(tank).fluid().drain()).contains(face));
+        }
+        @Override public int getTanks() { return tanks.size(); }
+        @Override public FluidStack getFluidInTank(int tank) {
+            return permitted(tank,true) || permitted(tank,false) ? fluids.get(tanks.get(tank)).copy() : FluidStack.EMPTY;
+        }
+        @Override public int getTankCapacity(int tank) {
+            return permitted(tank,true) || permitted(tank,false) ? slot(tank).fluid().capacity() : 0;
+        }
+        @Override public boolean isFluidValid(int tank, FluidStack stack) {
+            return permitted(tank,true) && !stack.isEmpty() && contents.get(tanks.get(tank)).count()==0
+                && accepts.test(slot(tank),stack.copy());
+        }
+        @Override public int fill(FluidStack resource, FluidAction action) {
+            if (resource.isEmpty()) return 0;
+            // Prefer an existing matching identity, then an empty eligible socket. One tank per call.
+            for (int pass=0;pass<2;pass++) {
+                for (int t=0;t<tanks.size();t++) {
+                    if (!isFluidValid(t,resource)) continue;
+                    int i=tanks.get(t);
+                    var current=fluids.get(i);
+                    if (pass==0 ? current.isEmpty() || !FluidStack.isSameFluidSameComponents(current,resource)
+                                : !current.isEmpty()) continue;
+                    int amount=Math.min(resource.getAmount(),Math.max(0,slot(t).fluid().capacity()-current.getAmount()));
+                    if (amount<=0) continue;
+                    if (action.execute()) {
+                        fluids.set(i,resource.copyWithAmount(current.getAmount()+amount));
+                        changed.run();
+                    }
+                    return amount;
+                }
+            }
+            return 0;
+        }
+        @Override public FluidStack drain(FluidStack resource, FluidAction action) {
+            if (resource.isEmpty()) return FluidStack.EMPTY;
+            return drainMatching(resource,resource.getAmount(),action);
+        }
+        @Override public FluidStack drain(int amount, FluidAction action) {
+            return drainMatching(null,amount,action);
+        }
+        private FluidStack drainMatching(FluidStack expected, int requested, FluidAction action) {
+            if (requested<=0) return FluidStack.EMPTY;
+            for (int t=0;t<tanks.size();t++) {
+                if (!permitted(t,false)) continue;
+                int i=tanks.get(t);
+                var current=fluids.get(i);
+                if (current.isEmpty() || (expected!=null && !FluidStack.isSameFluidSameComponents(current,expected))) continue;
+                int amount=Math.min(requested,current.getAmount());
+                var result=current.copyWithAmount(amount);
+                if (action.execute()) {
+                    fluids.set(i,amount==current.getAmount()?FluidStack.EMPTY:current.copyWithAmount(current.getAmount()-amount));
+                    changed.run();
+                }
+                return result;
+            }
+            return FluidStack.EMPTY;
+        }
+    }
+
+    /** Bounded automatic export to an already-resolved authorized adjacent receiver.
+     * One legal stack per product per invocation, one receiver slot per offer.
+     * Freeze ambiguous offers rather than blindly retrying after a misbehaving receiver.
+     */
+    public int exportTo(IItemHandler receiver, BooleanSupplier live) {
+        Objects.requireNonNull(receiver);
+        Objects.requireNonNull(live);
+        if (exporting || topology.exportFace()==null || !live.getAsBoolean()) return 0;
+        int moved=0;
+        exporting=true;
+        try {
+            for (int i=0;i<contents.size();i++) {
+                var spec=topology.slots().get(i);
+                if (spec.role()!=Role.PRODUCT || !spec.extract().contains(topology.exportFace()) || exportPending[i]>0) continue;
+                var buffer=contents.get(i);
+                int amount=buffer.offer(Integer.MAX_VALUE);
+                if (amount==0) continue;
+                // Bound calls even if a custom receiver reports a nonsensical slot count.
+                int slots=Math.max(0,Math.min(512,receiver.getSlots()));
+                for (int dest=0;dest<slots;dest++) {
+                    if (!live.getAsBoolean()) return moved;
+                    var offered=buffer.identity().stack(amount);
+                    try {
+                        ItemStack simulated=receiver.insertItem(dest,offered.copy(),true);
+                        if (accepted(offered,simulated)==0) continue;
+                    } catch (RuntimeException invalidQuote) {
+                        // A quote is required to be side-effect-free by the native contract.
+                        return moved;
+                    }
+                    if (!live.getAsBoolean()) return moved;
+                    exportPending[i]=amount;
+                    changed.run();
+                    if (!live.getAsBoolean()) {
+                        // No execute was attempted, so this marker can be safely cleared.
+                        exportPending[i]=0;
+                        changed.run();
+                        return moved;
+                    }
+                    int accepted;
+                    try {
+                        accepted=accepted(offered,receiver.insertItem(dest,offered.copy(),false));
+                    } catch (RuntimeException uncertain) {
+                        // The original count stays quarantined; no extraction or new append until reconciliation.
+                        return moved;
+                    }
+                    contents.set(i,buffer.removeAccepted(accepted));
+                    exportPending[i]=0;
+                    changed.run();
+                    moved+=accepted;
+                    break;
+                }
+            }
+        } finally { exporting=false; }
+        return moved;
+    }
+
+    public int uncertainExport(String id) { return exportPending[topology.index(id)]; }
+
+    private static int accepted(ItemStack offer, ItemStack remainder) {
+        Objects.requireNonNull(remainder);
+        if (remainder.isEmpty()) return offer.getCount();
+        if (!ItemStack.isSameItemSameComponents(offer,remainder) || remainder.getCount()>offer.getCount())
+            throw new IllegalStateException("Invalid item receiver remainder");
+        return offer.getCount()-remainder.getCount();
     }
 
     /** Native registry-aware snapshot. Store one legal representative and a separate count. */
     public CompoundTag save(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
-        tag.putInt("schema", 1);
+        tag.putInt("schema", 2);
         var slots = new CompoundTag();
         for (int i = 0; i < contents.size(); i++) {
             var entry = new CompoundTag();
@@ -147,6 +325,8 @@ public final class ProducerInventory {
             entry.putString("role", topology.slots().get(i).role().name());
             entry.putLong("count", buffer.count());
             if (buffer.count() > 0) entry.put("item", buffer.identity().stack(1).save(registries));
+            if (!fluids.get(i).isEmpty()) entry.put("fluid",fluids.get(i).save(registries));
+            if (exportPending[i]>0) entry.putInt("export_pending",exportPending[i]);
             slots.put(topology.slots().get(i).id(), entry);
         }
         tag.put("slots", slots);
@@ -159,7 +339,7 @@ public final class ProducerInventory {
      */
     public static ProducerInventory restore(ProducerTopology topology, Runnable changed,
                                             HolderLookup.Provider registries, CompoundTag tag) {
-        if (!tag.contains("schema", Tag.TAG_INT) || tag.getInt("schema") != 1
+        if (!tag.contains("schema", Tag.TAG_INT) || (tag.getInt("schema") != 1 && tag.getInt("schema") != 2)
             || !tag.contains("slots", Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid inventory schema");
         var saved = tag.getCompound("slots");
         if (saved.getAllKeys().size() != topology.slots().size())
@@ -174,11 +354,27 @@ public final class ProducerInventory {
             long count = entry.getLong("count");
             if (count < 0 || (count == 0 && entry.contains("item")))
                 throw new IllegalArgumentException("Invalid count in " + slot.id());
+            if (entry.contains("fluid")) {
+                if (tag.getInt("schema")!=2 || slot.fluid()==null || count!=0)
+                    throw new IllegalArgumentException("Conflicting fluid socket " + slot.id());
+                var fluid=FluidStack.parse(registries,entry.get("fluid")).orElseThrow(
+                    () -> new IllegalArgumentException("Invalid fluid in " + slot.id()));
+                if (fluid.isEmpty()) throw new IllegalArgumentException("Empty saved fluid");
+                inventory.fluids.set(i,fluid); // A reduced capacity never destroys retained fluid.
+            }
+            if (entry.contains("export_pending")) {
+                if (tag.getInt("schema")!=2 || slot.role()!=Role.PRODUCT
+                    || !entry.contains("export_pending",Tag.TAG_INT) || entry.getInt("export_pending")<=0
+                    || entry.getInt("export_pending")>count)
+                    throw new IllegalArgumentException("Invalid pending export " + slot.id());
+                inventory.exportPending[i]=entry.getInt("export_pending");
+            }
             if (count == 0) continue;
             if (!entry.contains("item", Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Missing item " + slot.id());
             ItemStack item = ItemStack.parseOptional(registries, entry.getCompound("item"));
             if (item.isEmpty() || item.getCount() != 1 || (slot.role() != Role.PRODUCT && count > item.getMaxStackSize()))
                 throw new IllegalArgumentException("Invalid item in " + slot.id());
+            if (inventory.exportPending[i]>item.getMaxStackSize()) throw new IllegalArgumentException("Oversized pending export");
             inventory.contents.set(i, new BulkOutput<>(new Identity(item), item.getMaxStackSize(), count));
         }
         return inventory;

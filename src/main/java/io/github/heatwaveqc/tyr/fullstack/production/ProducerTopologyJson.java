@@ -13,12 +13,12 @@ public final class ProducerTopologyJson {
         var slots = new ArrayList<Slot>();
         for (JsonElement value : array(json, "slots", 512)) {
             var s = value.getAsJsonObject();
-            fields(s, "id", "role", "capacity", "insert", "extract");
+            fields(s, "id", "role", "capacity", "insert", "extract", "fluid");
             var capacity = required(s, "capacity");
             if (!capacity.isJsonPrimitive() || !capacity.getAsJsonPrimitive().isNumber())
                 throw new IllegalArgumentException("Expected numeric capacity");
             slots.add(new Slot(string(s, "id"), role(string(s, "role")),
-                capacity.getAsBigDecimal().intValueExact(), faces(s, "insert"), faces(s, "extract")));
+                capacity.getAsBigDecimal().intValueExact(), faces(s, "insert"), faces(s, "extract"), fluid(s)));
         }
         var channels = new ArrayList<Channel>();
         for (JsonElement value : array(json, "channels", 64)) {
@@ -29,6 +29,16 @@ public final class ProducerTopologyJson {
         }
         String export = json.has("export") ? string(json, "export") : "up";
         return new ProducerTopology(slots, channels, export.equals("off") ? null : face(export));
+    }
+
+    private static FluidPort fluid(JsonObject slot) {
+        if (!slot.has("fluid")) return null;
+        var data = required(slot,"fluid").getAsJsonObject();
+        fields(data,"capacity","fill","drain");
+        var capacity = required(data,"capacity");
+        if (!capacity.isJsonPrimitive() || !capacity.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("Expected numeric fluid capacity");
+        return new FluidPort(capacity.getAsBigDecimal().intValueExact(),faces(data,"fill"),faces(data,"drain"));
     }
 
     private static Role role(String value) { return Role.valueOf(value.toUpperCase(Locale.ROOT)); }
