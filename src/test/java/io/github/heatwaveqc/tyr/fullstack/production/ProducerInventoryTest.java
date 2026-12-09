@@ -25,7 +25,7 @@ class ProducerInventoryTest {
     }
 
     @Test void productsOnlyAndSimulatedPullsShareOneBuffer() {
-        var topology = ProducerTopology.geomancy();
+        var topology = ProducerTopologyTest.font();
         var dirty = new AtomicInteger();
         var inventory = new ProducerInventory(topology, dirty::incrementAndGet);
         var live = new AtomicBoolean(true);
@@ -71,7 +71,7 @@ class ProducerInventoryTest {
     }
 
     @Test void registrySnapshotPreservesComponentsAndBulkCount() {
-        var layout = ProducerTopology.geomancy();
+        var layout = ProducerTopologyTest.font();
         var inventory = new ProducerInventory(layout, () -> {});
         var named = new ItemStack(Items.STONE);
         named.set(DataComponents.CUSTOM_NAME, Component.literal("one"));

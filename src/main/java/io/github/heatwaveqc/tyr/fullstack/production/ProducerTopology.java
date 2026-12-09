@@ -66,21 +66,6 @@ public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face ex
         throw new IllegalArgumentException("Unknown slot: " + id);
     }
 
-    public static ProducerTopology geomancy() {
-        var slots = new ArrayList<Slot>();
-        var channels = new ArrayList<Channel>();
-        slots.add(new Slot("core", Role.TOOL, 1, Set.of(), Set.of()));
-        for (String axis : List.of("ns", "ew")) {
-            List<String> sockets = List.of(axis + "_a", axis + "_b");
-            List<String> outputs = List.of(axis + "_primary", axis + "_secondary");
-            for (String id : sockets) slots.add(new Slot(id, Role.SOCKET, 1, Set.of(), Set.of()));
-            slots.add(new Slot(axis + "_modifier", Role.MODIFIER, 1, Set.of(), Set.of()));
-            for (String id : outputs) slots.add(new Slot(id, Role.PRODUCT, 2048, Set.of(), EnumSet.allOf(Face.class)));
-            channels.add(new Channel(axis, sockets, axis + "_modifier", "core", outputs));
-        }
-        return new ProducerTopology(slots, channels, Face.UP);
-    }
-
     private static void claim(Map<String, Slot> slots, Set<String> claimed, String id, Role role) {
         requireRole(slots, id, role);
         if (!claimed.add(id)) throw new IllegalArgumentException("Shared channel slot: " + id);

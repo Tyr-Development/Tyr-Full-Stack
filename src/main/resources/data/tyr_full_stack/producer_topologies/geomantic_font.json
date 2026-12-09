@@ -1,0 +1,124 @@
+{
+  "slots": [
+    {
+      "id": "core",
+      "role": "tool",
+      "capacity": 1
+    },
+    {
+      "id": "ns_a",
+      "role": "socket",
+      "capacity": 1
+    },
+    {
+      "id": "ns_b",
+      "role": "socket",
+      "capacity": 1
+    },
+    {
+      "id": "ns_modifier",
+      "role": "modifier",
+      "capacity": 1
+    },
+    {
+      "id": "ns_primary",
+      "role": "product",
+      "capacity": 2048,
+      "extract": [
+        "up",
+        "down",
+        "north",
+        "south",
+        "east",
+        "west",
+        "unsided"
+      ]
+    },
+    {
+      "id": "ns_secondary",
+      "role": "product",
+      "capacity": 2048,
+      "extract": [
+        "up",
+        "down",
+        "north",
+        "south",
+        "east",
+        "west",
+        "unsided"
+      ]
+    },
+    {
+      "id": "ew_a",
+      "role": "socket",
+      "capacity": 1
+    },
+    {
+      "id": "ew_b",
+      "role": "socket",
+      "capacity": 1
+    },
+    {
+      "id": "ew_modifier",
+      "role": "modifier",
+      "capacity": 1
+    },
+    {
+      "id": "ew_primary",
+      "role": "product",
+      "capacity": 2048,
+      "extract": [
+        "up",
+        "down",
+        "north",
+        "south",
+        "east",
+        "west",
+        "unsided"
+      ]
+    },
+    {
+      "id": "ew_secondary",
+      "role": "product",
+      "capacity": 2048,
+      "extract": [
+        "up",
+        "down",
+        "north",
+        "south",
+        "east",
+        "west",
+        "unsided"
+      ]
+    }
+  ],
+  "channels": [
+    {
+      "id": "ns",
+      "sockets": [
+        "ns_a",
+        "ns_b"
+      ],
+      "modifier": "ns_modifier",
+      "tool": "core",
+      "outputs": [
+        "ns_primary",
+        "ns_secondary"
+      ]
+    },
+    {
+      "id": "ew",
+      "sockets": [
+        "ew_a",
+        "ew_b"
+      ],
+      "modifier": "ew_modifier",
+      "tool": "core",
+      "outputs": [
+        "ew_primary",
+        "ew_secondary"
+      ]
+    }
+  ],
+  "export": "up"
+}

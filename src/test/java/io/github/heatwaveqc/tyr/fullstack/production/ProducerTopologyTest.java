@@ -8,8 +8,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 
 class ProducerTopologyTest {
+    static ProducerTopology font() {
+        try (var stream = ProducerTopologyTest.class.getResourceAsStream(
+                "/data/tyr_full_stack/producer_topologies/geomantic_font.json")) {
+            if (stream == null) throw new IllegalStateException("Missing Font topology");
+            return ProducerTopologyJson.decode(JsonParser.parseReader(
+                new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject());
+        } catch (java.io.IOException exception) {
+            throw new java.io.UncheckedIOException(exception);
+        }
+    }
+
     @Test void geomancyHasApprovedDefaults() {
-        var font = ProducerTopology.geomancy();
+        var font = font();
         assertEquals(11, font.slots().size());
         assertEquals(2, font.channels().size());
         assertEquals(Face.UP, font.exportFace());
@@ -43,7 +54,7 @@ class ProducerTopologyTest {
     }
 
     @Test void rejectsAliasedOutputsAndUnwiredSlots() {
-        var font = ProducerTopology.geomancy();
+        var font = font();
         var a = font.channels().getFirst();
         var b = font.channels().getLast();
         var bad = new Channel(b.id(), b.sockets(), b.modifier(), b.tool(), a.outputs());
