@@ -1,7 +1,5 @@
 name: Module release rehearsal
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,15 +7,15 @@ permissions:
   issues: read
 jobs:
   release:
-    # The reusable workflow declares a separately gated draft job. The
-    # permission ceiling is required even though literal rehearsal skips it.
+    # Only literal rehearsal is reachable; the shared workflow's isolated
+    # draft job is gated on stage. No stage input or release event exists here.
     permissions:
       contents: write
       actions: read
       issues: read
-    uses: heatwaveqc/Tyr-Development-Standards/.github/workflows/module-release.yml@0b5f0c30f6b09bb52c3bb7646b3d55e09d67b182
+    uses: heatwaveqc/Tyr-Development-Standards/.github/workflows/module-release.yml@63e0138dcf2cb44aa5c74ffd020396e800d34cf1
     with:
       mode: rehearse
       gradle_version: '9.2.1'
-      mod_id: tyr_template
-      ci_pin: d2c0c3bf339dc53b7a30ef6e0a99a45ca74f795c
+      mod_id: tyr_full_stack
+      ci_pin: 36e5713e7b2de10575a1bc8d4064c3e01ddba1be

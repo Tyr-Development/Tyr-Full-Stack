@@ -5,7 +5,7 @@ license="${mod_license}"
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
-description='''Minimal Tyr NeoForge module starter; no product gameplay.'''
+description='''Data-driven modular production capabilities for Tyr modpacks. Initial product infrastructure; gameplay delivered separately.'''
 [[dependencies.${mod_id}]]
 modId="minecraft"
 type="required"
