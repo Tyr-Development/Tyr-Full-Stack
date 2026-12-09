@@ -1,0 +1,149 @@
+package io.github.heatwaveqc.tyr.fullstack.production;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.random.RandomGenerator;
+import static io.github.heatwaveqc.tyr.fullstack.production.ProductionRecipe.*;
+
+/**
+ * Pure one-production-unit planner. Snapshots are authorized, extractable amounts, not live handles.
+ * A plan is a pending outcome and debit intent, never evidence of payment or permission to emit output.
+ */
+public final class ProductionPlanner {
+    private ProductionPlanner() {}
+
+    /** Stable backing identity (aliases must be collapsed by the caller), distance and native balances. */
+    public record Reservoir(String id, long distanceSquared, Map<ResourceKey, Long> available) {
+        public Reservoir {
+            Objects.requireNonNull(id);
+            if (id.isBlank() || distanceSquared < 0) throw new IllegalArgumentException("Invalid reservoir");
+            available = Map.copyOf(available);
+            if (available.values().stream().anyMatch(value -> value < 0))
+                throw new IllegalArgumentException("Negative available balance");
+        }
+    }
+
+    /** Required presence and actual debit for one distinct resource at one reservoir. */
+    public record Allocation(String reservoirId, ResourceKey resource, long required, long debit) {
+        public Allocation {
+            Objects.requireNonNull(reservoirId);
+            Objects.requireNonNull(resource);
+            if (reservoirId.isBlank() || required <= 0 || debit < 0 || debit > required)
+                throw new IllegalArgumentException("Invalid allocation");
+        }
+    }
+
+    /** Bound outcome and independent rolls. Persist this intent across retries, never reroll it. */
+    public record Plan(int optionIndex, Outcome outcome, List<Allocation> allocations) {
+        public Plan {
+            if (optionIndex < 0) throw new IllegalArgumentException("Invalid payment option");
+            Objects.requireNonNull(outcome);
+            allocations = List.copyOf(allocations);
+            Set<ResourceKey> unique = new HashSet<>();
+            for (Allocation allocation : allocations)
+                if (!unique.add(allocation.resource()))
+                    throw new IllegalArgumentException("Duplicate resource allocation");
+        }
+    }
+
+    private record Need(ResourceKey resource, long baseAmount, long operatingAmount, Requirement requirement) {
+        long total() { return Math.addExact(baseAmount, operatingAmount); }
+    }
+
+    /**
+     * Select the first feasible configured option, then nearest authorized reservoir for each resource.
+     * Each resource must be fully available in one reservoir; no partial debits or currency conversion.
+     * Operating costs are already quoted in exact native units by a separate tool policy.
+     * All possible outputs must fit before random selection, avoiding capacity-biased rare outcomes.
+     */
+    public static Optional<Plan> plan(ProductionRecipe recipe, List<Reservoir> reservoirs,
+                                      Map<ResourceKey, Long> operatingCosts,
+                                      Predicate<Outcome> outputFits, RandomGenerator random) {
+        Objects.requireNonNull(recipe);
+        Objects.requireNonNull(outputFits);
+        Objects.requireNonNull(random);
+        var sorted = ordered(reservoirs);
+        var costs = Map.copyOf(operatingCosts);
+        if (costs.values().stream().anyMatch(value -> value <= 0))
+            throw new IllegalArgumentException("Operating costs must be positive or absent");
+        if (!recipe.outputs().stream().allMatch(outputFits)) return Optional.empty();
+
+        for (int i = 0; i < recipe.paymentOptions().size(); i++) {
+            var needs = needs(recipe.paymentOptions().get(i), costs);
+            var selected = new ArrayList<Reservoir>();
+            for (Need need : needs) {
+                Optional<Reservoir> source = sorted.stream()
+                    .filter(reservoir -> reservoir.available().getOrDefault(need.resource(), 0L) >= need.total())
+                    .findFirst();
+                if (source.isEmpty()) break;
+                selected.add(source.orElseThrow());
+            }
+            if (selected.size() != needs.size()) continue;
+
+            Outcome outcome = chooseOutcome(recipe.outputs(), random);
+            var allocations = new ArrayList<Allocation>();
+            for (int j = 0; j < needs.size(); j++) {
+                Need need = needs.get(j);
+                int chance = need.requirement() == null ? 0 : need.requirement().chanceFor(outcome);
+                boolean consume = chance == CERTAIN || (chance > 0 && random.nextInt(CERTAIN) < chance);
+                long debit = Math.addExact(need.operatingAmount(), consume ? need.baseAmount() : 0);
+                allocations.add(new Allocation(selected.get(j).id(), need.resource(), need.total(), debit));
+            }
+            return Optional.of(new Plan(i, outcome, allocations));
+        }
+        return Optional.empty();
+    }
+
+    /** Revalidate a pending plan against fresh availability and output space without drawing randomness. */
+    public static boolean stillAvailable(Plan plan, List<Reservoir> reservoirs, Predicate<Outcome> outputFits) {
+        var byId = new LinkedHashMap<String, Reservoir>();
+        ordered(reservoirs).forEach(reservoir -> byId.put(reservoir.id(), reservoir));
+        if (!outputFits.test(plan.outcome())) return false;
+        for (Allocation allocation : plan.allocations()) {
+            Reservoir reservoir = byId.get(allocation.reservoirId());
+            if (reservoir == null || reservoir.available().getOrDefault(allocation.resource(), 0L) < allocation.required())
+                return false;
+        }
+        return true;
+    }
+
+    private static List<Reservoir> ordered(List<Reservoir> reservoirs) {
+        var snapshot = List.copyOf(reservoirs);
+        var ids = new HashSet<String>();
+        for (Reservoir reservoir : snapshot)
+            if (!ids.add(reservoir.id())) throw new IllegalArgumentException("Duplicate backing reservoir");
+        return snapshot.stream().sorted(Comparator.comparingLong(Reservoir::distanceSquared)
+            .thenComparing(Reservoir::id)).toList();
+    }
+
+    private static List<Need> needs(PaymentGroup group, Map<ResourceKey, Long> operatingCosts) {
+        var needs = new LinkedHashMap<ResourceKey, Need>();
+        for (Requirement requirement : group.requirements()) {
+            needs.put(requirement.resource(), new Need(requirement.resource(), requirement.amount(),
+                operatingCosts.getOrDefault(requirement.resource(), 0L), requirement));
+        }
+        operatingCosts.entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparing(ResourceKey::id)))
+            .forEach(entry -> needs.putIfAbsent(entry.getKey(), new Need(entry.getKey(), 0, entry.getValue(), null)));
+        return List.copyOf(needs.values());
+    }
+
+    private static Outcome chooseOutcome(List<Outcome> outputs, RandomGenerator random) {
+        if (outputs.size() == 1) return outputs.getFirst();
+        long total = 0;
+        for (Outcome outcome : outputs) total = Math.addExact(total, outcome.weight());
+        long roll = random.nextLong(total);
+        for (Outcome outcome : outputs) {
+            if (roll < outcome.weight()) return outcome;
+            roll -= outcome.weight();
+        }
+        throw new IllegalStateException("Weighted roll outside validated range");
+    }
+}
