@@ -119,6 +119,27 @@ class ProducerRuntimeTest {
         assertEquals("initial",runtime.pending("ns").orElseThrow().fingerprint());
     }
 
+    @Test void publishedSnapshotsNeverContainBothCommittedProductAndItsJournal() {
+        var topology=ProducerTopologyTest.font();
+        var published=new ArrayList<net.minecraft.nbt.CompoundTag>();
+        var ref=new java.util.concurrent.atomic.AtomicReference<ProducerRuntime>();
+        var runtime=new ProducerRuntime(topology,()->{
+            if (ref.get()!=null) published.add(ref.get().save(access()));
+        });
+        ref.set(runtime);
+        var world=new World();
+        world.paid=true;
+        ticks(runtime,world,30,30);
+        assertEquals(1,runtime.inventory().count("ns_primary"));
+        assertFalse(runtime.hasUnsettledState());
+        assertTrue(published.stream().anyMatch(t->t.getCompound("channels").getCompound("ns").contains("pending")));
+        for (var tag:published) {
+            var restored=ProducerRuntime.restore(topology,()->{},access(),tag);
+            if (restored.inventory().count("ns_primary")>0) assertTrue(restored.pending("ns").isEmpty());
+            if (restored.inventory().count("ew_primary")>0) assertTrue(restored.pending("ew").isEmpty());
+        }
+    }
+
     @Test void malformedChannelMappingFailsClosedAndCongestionIsIndependent() {
         var topology=ProducerTopologyTest.font();
         var runtime=new ProducerRuntime(topology,()->{});

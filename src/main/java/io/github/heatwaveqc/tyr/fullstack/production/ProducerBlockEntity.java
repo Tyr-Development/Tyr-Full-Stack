@@ -26,6 +26,7 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.Slo
 public abstract class ProducerBlockEntity extends BlockEntity {
     private final ProducerTopology topology;
     private ProducerRuntime runtime;
+    private boolean ticking;
 
     protected ProducerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ProducerTopology topology) {
         super(type,pos,state);
@@ -34,6 +35,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
     }
 
     protected final ProducerInventory inventory() { return runtime.inventory(); }
+    /** Removal/drop handling must retain unresolved payments and ambiguous export state. */
+    protected final boolean hasUnsettledState() { return ticking || runtime.hasUnsettledState(); }
     protected final boolean live() {
         Level current=getLevel();
         return current!=null && !current.isClientSide && !isRemoved()
@@ -42,12 +45,12 @@ public abstract class ProducerBlockEntity extends BlockEntity {
 
     protected final IItemHandler itemCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,ItemStack> accepts) {
         var captured=runtime.inventory();
-        return captured.view(side,() -> live() && !runtime.busy() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
+        return captured.view(side,() -> live() && !ticking && !runtime.busy() && !runtime.faulted() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
     }
 
     protected final IFluidHandler fluidCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,FluidStack> accepts) {
         var captured=runtime.inventory();
-        return captured.fluidView(side,() -> live() && !runtime.busy() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
+        return captured.fluidView(side,() -> live() && !ticking && !runtime.busy() && !runtime.faulted() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
     }
 
     /** Never look up a neighbor in an unloaded chunk or bypass owner-provided target authorization. */
@@ -73,12 +76,16 @@ public abstract class ProducerBlockEntity extends BlockEntity {
     protected final ProducerRuntime.TickResult tickProduction(int interval,int maxUnits,
             ProducerRuntime.Environment environment,java.util.random.RandomGenerator random,
             BiPredicate<BlockPos,Direction> authorizedTarget) {
-        if (!live() || runtime.busy() || runtime.faulted()) return new ProducerRuntime.TickResult(false,0);
-        if (runtime.boundaryNext(interval)) exportProducts(authorizedTarget);
-        if (!live()) return new ProducerRuntime.TickResult(false,0);
-        var result=runtime.tick(interval,maxUnits,environment,random);
-        if (result.completedUnits()>0) exportProducts(authorizedTarget);
-        return result;
+        if (!live() || ticking || runtime.busy() || runtime.faulted()) return new ProducerRuntime.TickResult(false,0);
+        ticking=true;
+        var captured=runtime;
+        try {
+            if (captured.boundaryNext(interval)) exportProducts(authorizedTarget);
+            if (!live() || runtime!=captured) return new ProducerRuntime.TickResult(false,0);
+            var result=captured.tick(interval,maxUnits,environment,random);
+            if (result.completedUnits()>0 && runtime==captured) exportProducts(authorizedTarget);
+            return result;
+        } finally { ticking=false; }
     }
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {

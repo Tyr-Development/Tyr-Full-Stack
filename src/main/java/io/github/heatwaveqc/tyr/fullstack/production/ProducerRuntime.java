@@ -76,6 +76,10 @@ public final class ProducerRuntime {
     public Optional<PaymentJournal> pending(String channel) { return Optional.ofNullable(pending.get(channel)); }
     public boolean busy() { return busy; }
     public boolean faulted() { return faulted; }
+    public boolean hasUnsettledState() {
+        return busy || faulted || !pending.isEmpty()
+            || topology.slots().stream().anyMatch(s->inventory.uncertainExport(s.id())>0);
+    }
     public boolean boundaryNext(int interval) {
         if (interval<1 || interval>ProducerCycle.MAX_INTERVAL) throw new IllegalArgumentException("Invalid interval");
         return cycle.elapsed()+1>=interval;
