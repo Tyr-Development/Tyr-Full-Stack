@@ -12,6 +12,9 @@ neoForge {
 }
 repositories { mavenCentral() }
 dependencies {
+    // The identity test reads the actual compiled NeoForge @Mod annotation.
+    // Reuse the production compile classpath (same pinned loader), not a second loader dependency.
+    testImplementation sourceSets.main.compileClasspath
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
