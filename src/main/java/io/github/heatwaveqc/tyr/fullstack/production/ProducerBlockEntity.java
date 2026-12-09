@@ -25,15 +25,15 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.Slo
  */
 public abstract class ProducerBlockEntity extends BlockEntity {
     private final ProducerTopology topology;
-    private ProducerInventory inventory;
+    private ProducerRuntime runtime;
 
     protected ProducerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ProducerTopology topology) {
         super(type,pos,state);
         this.topology=Objects.requireNonNull(topology);
-        this.inventory=new ProducerInventory(topology,this::setChanged);
+        this.runtime=new ProducerRuntime(topology,this::setChanged);
     }
 
-    protected final ProducerInventory inventory() { return inventory; }
+    protected final ProducerInventory inventory() { return runtime.inventory(); }
     protected final boolean live() {
         Level current=getLevel();
         return current!=null && !current.isClientSide && !isRemoved()
@@ -41,23 +41,23 @@ public abstract class ProducerBlockEntity extends BlockEntity {
     }
 
     protected final IItemHandler itemCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,ItemStack> accepts) {
-        var captured=inventory;
-        return captured.view(side,() -> live() && inventory==captured && access.getAsBoolean(),accepts);
+        var captured=runtime.inventory();
+        return captured.view(side,() -> live() && !runtime.busy() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
     }
 
     protected final IFluidHandler fluidCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,FluidStack> accepts) {
-        var captured=inventory;
-        return captured.fluidView(side,() -> live() && inventory==captured && access.getAsBoolean(),accepts);
+        var captured=runtime.inventory();
+        return captured.fluidView(side,() -> live() && !runtime.busy() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
     }
 
     /** Never look up a neighbor in an unloaded chunk or bypass owner-provided target authorization. */
     protected final int exportProducts(BiPredicate<BlockPos,Direction> authorizedTarget) {
-        if (!live() || topology.exportFace()==null) return 0;
+        if (!live() || runtime.busy() || runtime.faulted() || topology.exportFace()==null) return 0;
         var side=Direction.valueOf(topology.exportFace().name());
         var target=getBlockPos().relative(side);
         var current=getLevel();
-        var captured=inventory;
-        BooleanSupplier allowed=() -> live() && inventory==captured && current==getLevel()
+        var captured=runtime.inventory();
+        BooleanSupplier allowed=() -> live() && runtime.inventory()==captured && current==getLevel()
             && current.hasChunkAt(target) && authorizedTarget.test(target,side.getOpposite());
         if (!allowed.getAsBoolean()) return 0;
         var targetState=current.getBlockState(target);
@@ -69,16 +69,31 @@ public abstract class ProducerBlockEntity extends BlockEntity {
             && (targetEntity==null || !targetEntity.isRemoved()));
     }
 
+    /** Concrete ticker invokes only on loaded server ticks. Export before boundary and after settlement. */
+    protected final ProducerRuntime.TickResult tickProduction(int interval,int maxUnits,
+            ProducerRuntime.Environment environment,java.util.random.RandomGenerator random,
+            BiPredicate<BlockPos,Direction> authorizedTarget) {
+        if (!live() || runtime.busy() || runtime.faulted()) return new ProducerRuntime.TickResult(false,0);
+        if (runtime.boundaryNext(interval)) exportProducts(authorizedTarget);
+        if (!live()) return new ProducerRuntime.TickResult(false,0);
+        var result=runtime.tick(interval,maxUnits,environment,random);
+        if (result.completedUnits()>0) exportProducts(authorizedTarget);
+        return result;
+    }
+
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag,registries);
-        tag.put("producer_inventory",inventory.save(registries));
+        tag.put("producer_runtime",runtime.save(registries));
     }
 
     @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag,registries);
-        if (tag.contains("producer_inventory")) {
+        if (tag.contains("producer_runtime")) {
+            if (!tag.contains("producer_runtime",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer runtime");
+            runtime=ProducerRuntime.restore(topology,this::setChanged,registries,tag.getCompound("producer_runtime"));
+        } else if (tag.contains("producer_inventory")) {
             if (!tag.contains("producer_inventory",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer inventory");
-            inventory=ProducerInventory.restore(topology,this::setChanged,registries,tag.getCompound("producer_inventory"));
-        } else inventory=new ProducerInventory(topology,this::setChanged);
+            runtime=ProducerRuntime.fromInventory(topology,this::setChanged,registries,tag.getCompound("producer_inventory"));
+        } else runtime=new ProducerRuntime(topology,this::setChanged);
     }
 }

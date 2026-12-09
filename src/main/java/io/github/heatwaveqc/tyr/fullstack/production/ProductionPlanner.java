@@ -80,24 +80,12 @@ public final class ProductionPlanner {
         Objects.requireNonNull(random);
         var sorted = ordered(reservoirs);
         var fixedCosts = Map.copyOf(operatingCosts);
-        if (fixedCosts.values().stream().anyMatch(value -> value <= 0))
-            throw new IllegalArgumentException("Operating costs must be positive or absent");
-        var costs = new LinkedHashMap<>(fixedCosts);
-        wear.maximumCosts().forEach((key, value) -> costs.merge(key, value, Math::addExact));
-        if (costs.values().stream().anyMatch(value -> value <= 0))
-            throw new IllegalArgumentException("Operating costs must be positive or absent");
+        var costs = maximumCosts(fixedCosts,wear);
         if (!recipe.outputs().stream().allMatch(outputFits)) return Optional.empty();
 
         for (int i = 0; i < recipe.paymentOptions().size(); i++) {
             var needs = needs(recipe.paymentOptions().get(i), costs);
-            var selected = new ArrayList<Reservoir>();
-            for (Need need : needs) {
-                Optional<Reservoir> source = sorted.stream()
-                    .filter(reservoir -> reservoir.available().getOrDefault(need.resource(), 0L) >= need.total())
-                    .findFirst();
-                if (source.isEmpty()) break;
-                selected.add(source.orElseThrow());
-            }
+            var selected = select(needs,sorted);
             if (selected.size() != needs.size()) continue;
 
             Outcome outcome = chooseOutcome(recipe.outputs(), random);
@@ -114,6 +102,39 @@ public final class ProductionPlanner {
             return Optional.of(new Plan(i, outcome, allocations));
         }
         return Optional.empty();
+    }
+
+    /** Exact same deterministic funding/output preflight as plan(), without drawing randomness. */
+    public static boolean canPlan(ProductionRecipe recipe, List<Reservoir> reservoirs,
+                                  Map<ResourceKey,Long> operatingCosts, VirtualWear wear,
+                                  Predicate<Outcome> outputFits) {
+        var sorted=ordered(reservoirs);
+        var costs=maximumCosts(Map.copyOf(operatingCosts),wear);
+        if (!recipe.outputs().stream().allMatch(outputFits)) return false;
+        for (var group:recipe.paymentOptions()) {
+            var needs=needs(group,costs);
+            if (select(needs,sorted).size()==needs.size()) return true;
+        }
+        return false;
+    }
+
+    private static Map<ResourceKey,Long> maximumCosts(Map<ResourceKey,Long> fixedCosts, VirtualWear wear) {
+        if (fixedCosts.values().stream().anyMatch(value -> value <= 0))
+            throw new IllegalArgumentException("Operating costs must be positive or absent");
+        var costs=new LinkedHashMap<>(fixedCosts);
+        wear.maximumCosts().forEach((key,value)->costs.merge(key,value,Math::addExact));
+        return costs;
+    }
+
+    private static List<Reservoir> select(List<Need> needs,List<Reservoir> sorted) {
+        var selected=new ArrayList<Reservoir>();
+        for (Need need:needs) {
+            var source=sorted.stream()
+                .filter(reservoir->reservoir.available().getOrDefault(need.resource(),0L)>=need.total()).findFirst();
+            if (source.isEmpty()) break;
+            selected.add(source.orElseThrow());
+        }
+        return selected;
     }
 
     /** Revalidate a pending plan against fresh availability and output space without drawing randomness. */
