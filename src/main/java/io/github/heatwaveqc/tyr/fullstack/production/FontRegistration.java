@@ -38,7 +38,11 @@ public final class FontRegistration {
     private FontRegistration() {}
     public static void register(IEventBus bus) { BLOCKS.register(bus);TILES.register(bus); }
 
-    static ProducerTopology bundledTopology() {
+    private static final class Bundled {
+        private static final ProducerTopology TOPOLOGY=readBundledTopology();
+    }
+    static ProducerTopology bundledTopology() { return Bundled.TOPOLOGY; }
+    private static ProducerTopology readBundledTopology() {
         try(var stream=FontRegistration.class.getResourceAsStream("/data/tyr_full_stack/producer_topologies/geomantic_font.json")) {
             if(stream==null) throw new IllegalStateException("Missing bundled Font topology");
             return ProducerTopologyJson.decode(JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject());
