@@ -34,6 +34,7 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         this.runtime=new ProducerRuntime(topology,this::setChanged);
     }
 
+    protected final ProducerTopology topology() { return topology; }
     protected final ProducerInventory inventory() { return runtime.inventory(); }
     /** Removal/drop handling must retain unresolved payments and ambiguous export state. */
     protected final boolean hasUnsettledState() { return ticking || runtime.hasUnsettledState(); }

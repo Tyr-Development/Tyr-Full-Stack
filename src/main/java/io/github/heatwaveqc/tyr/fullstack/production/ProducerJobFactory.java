@@ -1,0 +1,102 @@
+package io.github.heatwaveqc.tyr.fullstack.production;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import static io.github.heatwaveqc.tyr.fullstack.production.ProductionRecipe.ResourceKey;
+import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.Channel;
+
+/**
+ * Bind a validated current match and independently authorized work quote into a runtime job.
+ * Fingerprint is deterministic across save/restart, includes exact native input components and
+ * all recipe/payment/work semantics, not object identity, hashCode or a reload counter.
+ */
+public final class ProducerJobFactory {
+    private ProducerJobFactory() {}
+
+    public static Optional<ProducerRuntime.Job> bind(ProducerDefinitions definitions,ResourceLocation topologyId,
+            ProducerTopology layout,Channel channel,ProducerInventory inventory,ProducerRecipeDefinition expected,
+            NativeMiningQuote work,Map<ResourceKey,Long> operatingCosts,HolderLookup.Provider registries) {
+        if (!layout.equals(definitions.topologies().get(topologyId)) || !layout.channels().contains(channel))
+            return Optional.empty();
+        var match=definitions.recipes().match(topologyId,channel,inventory);
+        if(match.isEmpty() || !match.orElseThrow().equals(expected)) return Optional.empty();
+        var digest=new Fingerprint();
+        digest.add(topologyId.toString());
+        digest.add(channel.toString());
+        digest.add(expected.id().toString());
+        digest.add(Integer.toString(expected.priority()));
+        for(var input:expected.sockets()) digest.add(input.toString());
+        digest.add(expected.modifier().toString());
+        digest.add(expected.tool().toString());
+        var production=expected.production();
+        digest.add(Integer.toString(production.outputs().size()));
+        for(var outcome:production.outputs()) digest.add(outcome.toString());
+        digest.add(Integer.toString(production.paymentOptions().size()));
+        for(var group:production.paymentOptions()) {
+            digest.add(Integer.toString(group.requirements().size()));
+            for(var need:group.requirements()) {
+                digest.add(need.resource().id()); digest.add(Long.toString(need.amount()));
+                digest.add(Integer.toString(need.chance()));
+                digest.add(Integer.toString(need.outcomeChances().size()));
+                new TreeMap<>(need.outcomeChances()).forEach((id,chance)->{digest.add(id);digest.add(chance.toString());});
+            }
+        }
+        var slots=new ArrayList<>(channel.sockets());
+        if(channel.modifier()!=null) slots.add(channel.modifier());
+        if(channel.tool()!=null) slots.add(channel.tool());
+        for(String slot:slots) {
+            digest.add(slot); digest.add(Long.toString(inventory.count(slot)));
+            var item=inventory.itemIdentity(slot);
+            digest.add(item.isEmpty()?"empty_item":"item");
+            if(!item.isEmpty()) digest.tag(item.save(registries));
+            var fluid=inventory.socketFluid(slot);
+            digest.add(fluid.isEmpty()?"empty_fluid":"fluid");
+            if(!fluid.isEmpty()) digest.tag(fluid.save(registries));
+        }
+        digest.add(Long.toString(work.ticksPerUnit()));
+        digest.add(Integer.toString(work.wear().damagePoints()));
+        digest.add(Integer.toString(work.wear().unbreaking()));
+        digest.costs(work.wear().costPerPoint());
+        digest.costs(operatingCosts);
+        return Optional.of(new ProducerRuntime.Job(digest.finish(),work.ticksPerUnit(),production,
+            expected.outputSlots(channel),operatingCosts,work.wear()));
+    }
+
+    private static final class Fingerprint {
+        private final MessageDigest digest;
+        Fingerprint() {
+            try { digest=MessageDigest.getInstance("SHA-256"); }
+            catch(NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        }
+        void add(String value) {
+            byte[] bytes=value.getBytes(StandardCharsets.UTF_8);
+            int n=bytes.length;
+            for(int shift=24;shift>=0;shift-=8) digest.update((byte)(n>>>shift));
+            digest.update(bytes);
+        }
+        void costs(Map<ResourceKey,Long> map) {
+            add(Integer.toString(map.size()));
+            map.entrySet().stream().sorted(Comparator.comparing(e->e.getKey().id()))
+                .forEach(e->{add(e.getKey().id());add(e.getValue().toString());});
+        }
+        void tag(Tag tag) {
+            add(Byte.toString(tag.getId()));
+            if(tag instanceof CompoundTag compound) {
+                var keys=new TreeSet<>(compound.getAllKeys());
+                add(Integer.toString(keys.size()));
+                for(String key:keys) { add(key);tag(Objects.requireNonNull(compound.get(key))); }
+            } else if(tag instanceof ListTag list) {
+                add(Integer.toString(list.size()));
+                for(Tag value:list) tag(value);
+            } else add(tag.toString());
+        }
+        String finish() { return HexFormat.of().formatHex(digest.digest()); }
+    }
+}
