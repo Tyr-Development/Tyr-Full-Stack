@@ -20,7 +20,7 @@ class ProducerRuntimeTest {
     private static ProductionRecipe recipe(boolean paid) {
         return new ProductionRecipe(List.of(COBBLE),List.of(new PaymentGroup(paid?List.of(new Requirement(FE,6)):List.of())));
     }
-    private static final class World implements ProducerRuntime.Environment {
+    private static class World implements ProducerRuntime.Environment {
         boolean paid,authorized=true,checkpoint=true;
         long balance=100;
         long limit=Long.MAX_VALUE;
@@ -138,6 +138,25 @@ class ProducerRuntimeTest {
             if (restored.inventory().count("ns_primary")>0) assertTrue(restored.pending("ns").isEmpty());
             if (restored.inventory().count("ew_primary")>0) assertTrue(restored.pending("ew").isEmpty());
         }
+    }
+
+    @Test void ceilingScalesWithActualCycleAndRotatesAcrossReload() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                return Optional.of(new ProducerRuntime.Job("fast",1,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),Map.of(),VirtualWear.NONE));
+            }
+        };
+        ticks(runtime,world,5,5);
+        assertEquals(5,runtime.inventory().count("ns_primary"));
+        assertEquals(0,runtime.inventory().count("ew_primary"));
+        runtime=ProducerRuntime.restore(topology,()->{},access(),runtime.save(access()));
+        ticks(runtime,world,5,5);
+        assertEquals(5,runtime.inventory().count("ns_primary"));
+        assertEquals(5,runtime.inventory().count("ew_primary"));
+        assertEquals(6000,ProducerRuntime.MAX_UNITS_PER_CYCLE);
     }
 
     @Test void malformedChannelMappingFailsClosedAndCongestionIsIndependent() {

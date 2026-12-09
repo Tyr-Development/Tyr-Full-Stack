@@ -18,7 +18,7 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
  * provider-durability contract. This is not itself a world/chunk transaction implementation.
  */
 public final class ProducerRuntime {
-    public static final int MAX_UNITS_PER_CYCLE = 6000;
+    public static final int MAX_UNITS_PER_CYCLE = ProducerCycle.MAX_INTERVAL;
     private final ProducerTopology topology;
     private final Runnable changed;
     private ProducerInventory inventory;
@@ -26,6 +26,7 @@ public final class ProducerRuntime {
     private final Map<String,PaymentJournal> pending = new LinkedHashMap<>();
     private boolean busy;
     private boolean faulted;
+    private int nextChannel;
 
     public ProducerRuntime(ProducerTopology topology,Runnable changed) {
         this.topology=Objects.requireNonNull(topology);
@@ -104,6 +105,7 @@ public final class ProducerRuntime {
                             outcome->fits(channel,j,outcome))).isPresent();
                 inputs.add(new ProducerCycle.Input(job.map(Job::fingerprint).orElse(null),eligible));
             }
+            int limit=Math.min(interval,cycle.elapsed()+1);
             var step=cycle.tick(interval,inputs);
             cycle=step.state();
             if (!step.due()) {
@@ -111,11 +113,19 @@ public final class ProducerRuntime {
                 return new TickResult(false,0);
             }
             int completed=0;
-            // Pending plans get first opportunity; no new work was accrued for their channels.
-            for (int i=0;i<topology.channels().size();i++) {
+            int attempts=0;
+            int first=nextChannel;
+            nextChannel=(first+1)%topology.channels().size();
+            // Rotate first service each boundary so a saturated machine cannot permanently
+            // prioritize one channel. Pending attempts also consume the machine-wide budget.
+            for (int offset=0;offset<topology.channels().size();offset++) {
+                int i=(first+offset)%topology.channels().size();
                 Channel channel=topology.channels().get(i);
                 if (pending.containsKey(channel.id())) {
-                    if (completed<MAX_UNITS_PER_CYCLE && settle(channel,environment)) completed++;
+                    if (attempts<limit) {
+                        attempts++;
+                        if (settle(channel,environment)) completed++;
+                    }
                     setWork(i,ProducerCycle.Work.idle());
                     continue;
                 }
@@ -124,7 +134,7 @@ public final class ProducerRuntime {
                 if (job.isEmpty() || work.fingerprint()==null) continue;
                 Job initial=job.orElseThrow();
                 long due=work.ticks()/initial.ticksPerUnit();
-                long budget=Math.min(due,Math.min(maxUnits,MAX_UNITS_PER_CYCLE-completed));
+                long budget=Math.min(due,Math.min(maxUnits,limit-attempts));
                 long done=0;
                 for (;done<budget;done++) {
                     var current=environment.job(channel);
@@ -134,6 +144,7 @@ public final class ProducerRuntime {
                         outcome->fits(channel,j,outcome),random);
                     if (plan.isEmpty()) break;
                     Plan bound=plan.orElseThrow();
+                    attempts++;
                     // Reserve exactly one earned unit before any journal checkpoint. A restored
                     // pending plan can finish once, but never reuse this unit of work.
                     var remaining=cycle.channels().get(i);
@@ -237,6 +248,7 @@ public final class ProducerRuntime {
         tag.put("inventory",inventory.save(registries));
         tag.putInt("elapsed",cycle.elapsed());
         tag.putBoolean("faulted",faulted);
+        tag.putInt("next_channel",nextChannel);
         var channels=new CompoundTag();
         for (int i=0;i<topology.channels().size();i++) {
             Channel channel=topology.channels().get(i);
@@ -263,6 +275,12 @@ public final class ProducerRuntime {
         var runtime=new ProducerRuntime(topology,changed);
         runtime.inventory=ProducerInventory.restore(topology,changed,registries,tag.getCompound("inventory"));
         runtime.faulted=tag.getBoolean("faulted");
+        if (tag.contains("next_channel")) {
+            if (!tag.contains("next_channel",Tag.TAG_INT) || tag.getInt("next_channel")<0
+                || tag.getInt("next_channel")>=topology.channels().size())
+                throw new IllegalArgumentException("Invalid channel service cursor");
+            runtime.nextChannel=tag.getInt("next_channel");
+        }
         var saved=tag.getCompound("channels");
         if (saved.getAllKeys().size()!=topology.channels().size()) throw new IllegalArgumentException("Channel migration required");
         var work=new ArrayList<ProducerCycle.Work>();

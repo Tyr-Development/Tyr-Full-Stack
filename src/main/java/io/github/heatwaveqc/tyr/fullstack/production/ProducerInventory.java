@@ -47,6 +47,14 @@ public final class ProducerInventory {
 
     public long count(String id) { return contents.get(topology.index(id)).count(); }
 
+    /** Copy of one legal representative of the authoritative slot identity, independent of sided access.
+     * Internal read-only recipe matching and visual projection; not an extraction API.
+     */
+    public ItemStack itemIdentity(String id) {
+        var buffer=contents.get(topology.index(id));
+        return buffer.count()==0?ItemStack.EMPTY:buffer.identity().stack(1);
+    }
+
     public boolean congested(Channel channel) {
         return channel.outputs().stream().anyMatch(id -> exportPending[topology.index(id)] > 0 || contents.get(topology.index(id)).congested());
     }
