@@ -164,4 +164,20 @@ class ProductionPlannerTest {
         assertTrue(failures>150 && failures<250);
         assertTrue(planAttempts(reaction,List.of(),attempts,o->true,new Random(81)).isEmpty());
     }
+    @Test void physicalFallbackReservesBaseAndBuysOnlyWholeWearPoints() {
+        var recipe=recipe(group(new Requirement(MANA,6)));
+        var attempts=Map.of(SAND.item(),new AttemptCost(true,Map.of(),new VirtualWear(3,0,Map.of(MANA,4L))));
+        var supply=List.of(storage("pool",0,MANA,15));
+        var plan=planAttempts(recipe,supply,attempts,o->true,new Random(1),true).orElseThrow();
+        assertEquals(1,plan.physicalDamage());
+        assertEquals(List.of(new Allocation("pool",MANA,14,14)),plan.allocations());
+        assertTrue(planAttempts(recipe,supply,attempts,o->true,new Random(1)).isEmpty());
+        assertTrue(planAttempts(recipe,List.of(),attempts,o->true,new Random(1),true).isEmpty());
+    }
+
+    @Test void physicalWearWorksWithoutRepairPriceButDoesNotWaiveBaseCost() {
+        var attempts=Map.of(SAND.item(),new AttemptCost(true,Map.of(),new VirtualWear(2,0,Map.of())));
+        assertEquals(2,planAttempts(recipe(group()),List.of(),attempts,o->true,new Random(1),true).orElseThrow().physicalDamage());
+        assertTrue(planAttempts(recipe(group(new Requirement(FE,1))),List.of(),attempts,o->true,new Random(1),true).isEmpty());
+    }
 }

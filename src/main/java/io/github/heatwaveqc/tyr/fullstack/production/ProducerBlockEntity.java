@@ -60,7 +60,7 @@ public abstract class ProducerBlockEntity extends BlockEntity {
             && current.getBlockState(pos).getBlock()!=state.getBlock() && isRemoved();
         return captured.inventory().removeForRecovery(current.registryAccess(),
             ()->present.getAsBoolean() && runtime==captured && authorized.getAsBoolean()
-                && present.getAsBoolean() && current.removeBlock(pos,false),present,absent);
+                && runtime==captured && present.getAsBoolean() && current.removeBlock(pos,false),present,absent);
     }
 
     /** Explicit admin/owner recovery of quarantined data using the known original layout.
@@ -89,14 +89,18 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         return !quarantined() && !runtime.inventory().sealedForRemoval() && attachedOnServer();
     }
 
+    private boolean accessible(ProducerInventory captured) {
+        return live() && !ticking && !runtime.busy() && !runtime.faulted() && runtime.inventory()==captured;
+    }
+
     protected final IItemHandler itemCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,ItemStack> accepts) {
         var captured=runtime.inventory();
-        return captured.view(side,() -> live() && !ticking && !runtime.busy() && !runtime.faulted() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
+        return captured.view(side,() -> accessible(captured) && access.getAsBoolean() && accessible(captured),(slot,stack)->accepts.test(slot,stack) && accessible(captured));
     }
 
     protected final IFluidHandler fluidCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,FluidStack> accepts) {
         var captured=runtime.inventory();
-        return captured.fluidView(side,() -> live() && !ticking && !runtime.busy() && !runtime.faulted() && runtime.inventory()==captured && access.getAsBoolean(),accepts);
+        return captured.fluidView(side,() -> accessible(captured) && access.getAsBoolean() && accessible(captured),(slot,stack)->accepts.test(slot,stack) && accessible(captured));
     }
 
     /** Never look up a neighbor in an unloaded chunk or bypass owner-provided target authorization. */
@@ -107,7 +111,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         var current=getLevel();
         var captured=runtime.inventory();
         BooleanSupplier allowed=() -> live() && runtime.inventory()==captured && current==getLevel()
-            && current.hasChunkAt(target) && authorizedTarget.test(target,side.getOpposite());
+            && current.hasChunkAt(target) && authorizedTarget.test(target,side.getOpposite())
+            && live() && runtime.inventory()==captured && current==getLevel() && current.hasChunkAt(target);
         if (!allowed.getAsBoolean()) return 0;
         var targetState=current.getBlockState(target);
         var targetEntity=current.getBlockEntity(target);

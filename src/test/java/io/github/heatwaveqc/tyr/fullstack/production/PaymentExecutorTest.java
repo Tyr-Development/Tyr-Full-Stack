@@ -108,4 +108,19 @@ class PaymentExecutorTest {
         assertEquals(Status.UNCERTAIN,result.status());
         assertEquals(0,result.journal().inFlight());
     }
+    @Test void permissionRevokedDuringAvailabilityQuotePreventsDebit() {
+        var allowed=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var queries=new java.util.concurrent.atomic.AtomicInteger();
+        var debits=new java.util.concurrent.atomic.AtomicInteger();
+        var plan=new Plan(0,SAND,List.of(new Allocation("lava",LAVA,6,6)));
+        var result=payOnceResult(plan,a->Optional.of(new Source() {
+            public long available(long requested) {
+                if(queries.incrementAndGet()==2) allowed.set(false);
+                return requested;
+            }
+            public long debit(long requested) { debits.incrementAndGet(); return requested; }
+        }),allowed::get);
+        assertEquals(AttemptResult.INTERRUPTED,result);
+        assertEquals(0,debits.get());
+    }
 }
