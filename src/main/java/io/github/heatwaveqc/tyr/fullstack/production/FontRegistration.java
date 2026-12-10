@@ -74,6 +74,7 @@ public final class FontRegistration {
             var providers=new ArrayList<ProviderDiscovery.Provider>();
             providers.add(new ForgeEnergyProvider(server,attached,access));
             providers.addAll(StationaryMagicProvider.installed(server,attached,magicAccess));
+            providers.addAll(StationaryFluidProvider.installed(server,attached,magicAccess));
             var installed=List.copyOf(providers);
             return ProviderDiscovery.environment(channel->miningJob(channel,wear,operating),
                 ()->ProviderDiscovery.discover(getBlockPos(),range,server::hasChunkAt,attached,installed),attached);
