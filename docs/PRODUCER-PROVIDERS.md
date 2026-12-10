@@ -30,7 +30,7 @@ Adapters use exact mod-version gating and registry ID/class allowlists plus cach
 
 Mahou's native sendUpdates also notifies neighbors per debit; verify actual notification/sync cost at the extreme attempt ceiling before activation, and batch notifications only if native semantics can be preserved.
 
-## Blood fluid providers (2026-12-10)
+## Blood fluid providers (2026-12-10; historical initial binding superseded below)
 
 Direct Drive raw binaries verified by SHA-512 against TMM integration snapshot `f077ae48e80e5c9912254d9962c2ba3542337553`; public ABI and relevant bytecode inspected using javap.
 
@@ -43,3 +43,21 @@ Direct Drive raw binaries verified by SHA-512 against TMM integration snapshot `
 Only exact `neovitae:blood_tank` and `evilcraft:dark_tank` block/entity pairings with one native finite tank are registered; reject other fluids, personal blood pools, altars, chalices, arbitrary pipes, networks and unverified versions. Distinct currencies `fluid:neovitae:essentia_vitae_source` and `fluid:evilcraft:blood` use integer mB and are never exchanged. The first usable side provides a single canonical dimension/position backing; same local handle and attached tile plus explicit access authorization rechecked on each use. Shared discovery and scheduler unchanged. Reuse existing NativePaymentSources.fluid typed native drain; localFluid additionally compares native receipt to actual balance delta, refuses known short debit, checks simulation nonmutation and authorization after callbacks, preserves exact fluid components and rejects changed tank shape/identity. No direct tank setter, reflection, new dependency, binary redistribution or provider-specific payment logic. Optional-version gating includes Cyclops Core for EvilCraft.
 
 Native callback cost remains a gameplay acceptance concern: Neo Vitae emits sound/particles and block updates on drains, EvilCraft/Cyclops notifies listeners and can send updates; profile at extreme operation ceiling before public activation, preserve native update semantics. Tests use standard FluidTank, not loaded provider worlds. Real access/claims, native reservoir behavior, repair rates and passive tool support remain outstanding.
+
+
+## Generic fluid provider (owner decision 2026-12-10)
+
+Supersedes the initial blood-tank class/version allowlist: discover any permitted loaded stationary native FluidHandler.BLOCK with verified finite backing, then whitelist the **fluid**, independent of the tank brand. The caller configures exact resource keys (default below); the recipe selects which quantities are required. No per-mod tank binding or fluid-provider version gate is necessary for the standard capability; absent fluids cannot appear in a handler. Native resource and claim authority is still mandatory. No generic permissive access/backing policy, infinite supply, personal inventory, pipe/network or remote storage drain is implied. Caller's Access checks the position/face before capability lookup, resource authorization before simulation/debit, and canonical backing identity across all aliases. Unknown backing or unstable wrapper fails closed. Capture live loaded tile/block identity, revalidate capability and authority before each debit. Default allowlist:
+
+| Resource key | Meaning |
+|---|---|
+| `fluid:neovitae:essentia_vitae_source` | Essentia Vitae |
+| `fluid:evilcraft:blood` | EvilCraft Blood |
+| `fluid:astralsorcery:liquid_starlight` | Liquid Starlight |
+| `fluid:extrabotany:fluidedmana` | Liquid Mana (ExtraBotany, not Botania Revived) |
+| `fluid:minecraft:water` | Water |
+| `fluid:minecraft:lava` | Lava |
+
+Actual stored identity (including components) is bound to the quote; no flowing-fluid aliases or implicit mana/FE/blood exchange. Costs are integer mB; whitelisting does not create recipes or prices. Multi-compartment handler supported when a resource uniquely identifies one compartment; duplicate same-fluid chambers are conservatively excluded because typed native drain cannot target an index and must not combine separate remainders. Max 64 visible chambers and 64 candidates per position, same global bounded discovery and cycle lifetime. Reuse the measured single-fluid payment adapter, verify same tank shape, no ambiguity or changed fluid identity at every quote/debit; check exact native receipt and measured target balance. No raw tank setter, no mod-specific drain callback, no forced load.
+
+Exact binary evidence: Drive raw ExtraBotany 1.0.4 SHA1 `246e372964413d09c5f2fa0c93b95a4c224d1949`, matches TMM integration `f077ae48e80e5c9912254d9962c2ba3542337553` mods/extra-botany-revived.pw.toml; ExtraBotany.registryInit bytecode registers ExtraBotanyFluids.MANA (BaseFlowingFluid.Source) as fluidedmana and FLOWING_MANA separately. AstralSorcery 2.0.3.59 SHA1 `66f36655eae7cb404c9c16da6f33db31dff6ed9a` matches mods/astral-sorcery.pw.toml; bundled liquidstarlight_lava_sand recipe references astralsorcery:liquid_starlight. Botania Revived 3.0.1 SHA512 matches previous receipt; no Liquid Mana registration in its own JAR. Normal Botania mana remains independent. Actual third-party tanks, permissions, native callback/alias behavior, and in-game performance need acceptance before activation. Neo Vitae feedback originates from its own tank, not fluid identity; a generic tank uses its own callbacks. No full build/release or TMM changes.
