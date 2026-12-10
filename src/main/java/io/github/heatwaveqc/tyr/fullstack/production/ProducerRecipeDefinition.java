@@ -53,7 +53,7 @@ public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation top
         miningTargets=Map.copyOf(miningTargets);
         if (!production.outputs().stream().map(ProductionRecipe.Outcome::item).collect(java.util.stream.Collectors.toSet())
                 .containsAll(miningTargets.keySet())
-            || miningTargets.values().stream().anyMatch(id->!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")))
+            || miningTargets.values().stream().anyMatch(targetId->!targetId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")))
             throw new IllegalArgumentException("Invalid mining target override");
         if (sockets.isEmpty() || sockets.size()>512 || modifier.kind()==Kind.FLUID || tool.kind()==Kind.FLUID
             || modifier.kind()==Kind.ANY || sockets.stream().anyMatch(input->input.kind()==Kind.ANY))
