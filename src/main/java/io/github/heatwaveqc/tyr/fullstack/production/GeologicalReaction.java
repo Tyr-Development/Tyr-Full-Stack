@@ -18,8 +18,8 @@ public record GeologicalReaction(ResourceLocation id, Geometry geometry, Resourc
         Objects.requireNonNull(secondFluid);
         Objects.requireNonNull(result);
         // The first native registration pilot handles lava only, on a retained substrate.
-        if(geometry==Geometry.CUSTOM_SIDE_FLOW && (!firstFluid.equals(LAVA) || substrate==null))
-            throw new IllegalArgumentException("Custom flowing reaction requires lava and a substrate");
+        if(geometry==Geometry.CUSTOM_SIDE_FLOW && (!firstFluid.equals(LAVA) || !secondFluid.equals(LAVA) || substrate==null))
+            throw new IllegalArgumentException("Custom flowing reaction requires two lava inputs and a substrate");
     }
 
     public static GeologicalReaction decode(ResourceLocation id, JsonObject json) {
