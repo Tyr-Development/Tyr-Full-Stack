@@ -78,6 +78,12 @@ public final class ProducerRuntime {
         refreshReadiness();
     }
 
+    public void prepare(Environment environment,Object definitionIdentity) {
+        previewEnvironment=Objects.requireNonNull(environment);
+        if(definitionIdentity!=null) observeConfiguration(definitionIdentity);
+        refreshReadiness();
+    }
+
     public boolean clockRunning() { return running && !inventory.sealedForRemoval(); }
 
     private void refreshReadiness() {

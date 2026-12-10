@@ -301,4 +301,31 @@ class ProducerRuntimeTest {
         assertEquals(6,world.jobs);
         assertEquals(0,world.discoveries);
     }
+    @Test void incompatibleBlockPayloadSurvivesQuarantineSaveAndRecovery() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        runtime.inventory().appendPaidProduct("ns_primary",new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE),2048);
+        var good=runtime.save(access());
+        var damaged=good.copy();
+        damaged.getCompound("channels").getCompound("ns").putString("wiring","different");
+        var outer=new net.minecraft.nbt.CompoundTag();
+        outer.put("producer_runtime",damaged);
+        var load=ProducerRuntime.loadBlock(topology,()->{},access(),outer);
+        assertTrue(load.quarantined());
+        var saved=new net.minecraft.nbt.CompoundTag();
+        load.write(saved,access());
+        assertEquals(outer,saved);
+        assertEquals(2048,saved.getCompound("producer_runtime").getCompound("inventory")
+            .getCompound("slots").getCompound("ns_primary").getLong("count"));
+        outer.putString("producer_runtime","invalid payload");
+        var malformed=ProducerRuntime.loadBlock(topology,()->{},access(),outer);
+        assertTrue(malformed.quarantined());
+        var copied=new net.minecraft.nbt.CompoundTag();
+        malformed.write(copied,access());
+        assertEquals(outer,copied);
+        outer.put("producer_runtime",good);
+        var recovered=ProducerRuntime.loadBlock(topology,()->{},access(),outer);
+        assertFalse(recovered.quarantined());
+        assertEquals(2048,recovered.runtime().inventory().count("ns_primary"));
+    }
 }
