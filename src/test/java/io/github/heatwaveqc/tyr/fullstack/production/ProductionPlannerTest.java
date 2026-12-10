@@ -147,4 +147,21 @@ class ProductionPlannerTest {
             Map.of("minecraft:dirt", 1)))));
         assertThrows(IllegalArgumentException.class, () -> new ProductionRecipe(List.of(SAND), List.of()));
     }
+    @Test void weightedFailedHarvestDoesNotChangeDistributionOrChargeOtherOutcomes() {
+        var reaction=new ProductionRecipe(List.of(SAND,SHALE),List.of(group()));
+        var attempts=Map.of(SAND.item(),new AttemptCost(true,Map.of(),VirtualWear.NONE),
+            SHALE.item(),new AttemptCost(false,Map.of(),new VirtualWear(1,0,Map.of(FE,3L))));
+        var supply=List.of(storage("battery",1,FE,100));
+        var rng=new Random(81);
+        int failures=0;
+        for(int n=0;n<10000;n++) {
+            var plan=planAttempts(reaction,supply,attempts,o->true,rng).orElseThrow();
+            if(plan.outcome().equals(SHALE)) {
+                failures++;
+                assertEquals(List.of(new Allocation("battery",FE,3,3)),plan.allocations());
+            } else assertTrue(plan.allocations().isEmpty());
+        }
+        assertTrue(failures>150 && failures<250);
+        assertTrue(planAttempts(reaction,List.of(),attempts,o->true,new Random(81)).isEmpty());
+    }
 }
