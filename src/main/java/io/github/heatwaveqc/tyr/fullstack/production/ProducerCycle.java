@@ -12,7 +12,7 @@ import java.util.Objects;
 public final class ProducerCycle {
     public static final int DEFAULT_INTERVAL = 100;
     public static final int MAX_INTERVAL = 6000;
-    public static final long DEFAULT_CAPACITY = 2048;
+    public static final long DEFAULT_CAPACITY = 10000;
 
     private ProducerCycle() {}
 

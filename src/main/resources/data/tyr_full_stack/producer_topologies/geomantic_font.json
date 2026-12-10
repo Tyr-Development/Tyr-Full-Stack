@@ -29,7 +29,7 @@
     {
       "id": "ns_primary",
       "role": "product",
-      "capacity": 2048,
+      "capacity": 10000,
       "extract": [
         "up",
         "down",
@@ -43,7 +43,7 @@
     {
       "id": "ns_secondary",
       "role": "product",
-      "capacity": 2048,
+      "capacity": 10000,
       "extract": [
         "up",
         "down",
@@ -78,7 +78,7 @@
     {
       "id": "ew_primary",
       "role": "product",
-      "capacity": 2048,
+      "capacity": 10000,
       "extract": [
         "up",
         "down",
@@ -92,7 +92,7 @@
     {
       "id": "ew_secondary",
       "role": "product",
-      "capacity": 2048,
+      "capacity": 10000,
       "extract": [
         "up",
         "down",
@@ -138,5 +138,7 @@
     "minecraft:wooden_shovel",
     "minecraft:wooden_axe",
     "minecraft:wooden_hoe"
-  ]
+  ],
+  "physical_wear_fallback": false,
+  "scale_product_capacity": true
 }
