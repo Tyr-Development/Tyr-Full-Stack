@@ -39,6 +39,7 @@ public final class ProducerJobFactory {
         var digest=new Fingerprint();
         digest.add(topologyId.toString());
         digest.add(channel.toString());
+        digest.add(Boolean.toString(layout.physicalWearFallback()));
         digest.add(expected.id().toString());
         digest.add(Integer.toString(expected.priority()));
         for(var input:expected.sockets()) digest.add(input.toString());
@@ -64,7 +65,11 @@ public final class ProducerJobFactory {
             digest.add(slot); digest.add(Long.toString(inventory.count(slot)));
             var item=inventory.itemIdentity(slot);
             digest.add(item.isEmpty()?"empty_item":"item");
-            if(!item.isEmpty()) digest.tag(item.save(registries));
+            if(!item.isEmpty()) {
+                // Ordinary machine-owned damage is not a player input swap or changed mining quote.
+                if(Objects.equals(slot,channel.tool()) && inventory.supportsPhysicalWear(slot)) item.setDamageValue(0);
+                digest.tag(item.save(registries));
+            }
             var fluid=inventory.socketFluid(slot);
             digest.add(fluid.isEmpty()?"empty_fluid":"fluid");
             if(!fluid.isEmpty()) digest.tag(fluid.save(registries));

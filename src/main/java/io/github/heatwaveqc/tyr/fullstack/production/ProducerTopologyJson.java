@@ -9,7 +9,7 @@ public final class ProducerTopologyJson {
     private ProducerTopologyJson() {}
 
     public static ProducerTopology decode(JsonObject json) {
-        fields(json, "slots", "channels", "export", "baseline_tools");
+        fields(json, "slots", "channels", "export", "baseline_tools", "physical_wear_fallback", "scale_product_capacity");
         var slots = new ArrayList<Slot>();
         for (JsonElement value : array(json, "slots", 512)) {
             var s = value.getAsJsonObject();
@@ -29,7 +29,16 @@ public final class ProducerTopologyJson {
         }
         String export = json.has("export") ? string(json, "export") : "up";
         return new ProducerTopology(slots, channels, export.equals("off") ? null : face(export),
-            json.has("baseline_tools")?strings(json,"baseline_tools"):List.of());
+            json.has("baseline_tools")?strings(json,"baseline_tools"):List.of(),
+            bool(json,"physical_wear_fallback"),bool(json,"scale_product_capacity"));
+    }
+
+    private static boolean bool(JsonObject obj,String key) {
+        if(!obj.has(key)) return false;
+        var value=required(obj,key);
+        if(!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+            throw new IllegalArgumentException("Expected boolean: "+key);
+        return value.getAsBoolean();
     }
 
     private static FluidPort fluid(JsonObject slot) {

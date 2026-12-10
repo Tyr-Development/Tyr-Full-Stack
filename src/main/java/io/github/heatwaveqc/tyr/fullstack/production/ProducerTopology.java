@@ -5,9 +5,12 @@ import net.minecraft.core.Direction;
 
 /** Stable logical machine slots and channel wiring; presentation is independent. */
 public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face exportFace,
-                               List<String> baselineTools) {
+                               List<String> baselineTools,boolean physicalWearFallback,boolean scaleProductCapacity) {
     public ProducerTopology(List<Slot> slots,List<Channel> channels,Face exportFace) {
-        this(slots,channels,exportFace,List.of());
+        this(slots,channels,exportFace,List.of(),false,false);
+    }
+    public ProducerTopology(List<Slot> slots,List<Channel> channels,Face exportFace,List<String> baselineTools) {
+        this(slots,channels,exportFace,baselineTools,false,false);
     }
     public enum Role { SOCKET, MODIFIER, TOOL, PRODUCT }
     public enum Face {
@@ -80,6 +83,15 @@ public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face ex
         }
         owned.addAll(tools);
         if (!owned.equals(byId.keySet())) throw new IllegalArgumentException("Unwired logical slots");
+    }
+
+    /** Increase explicitly opted-in buffers to fit the maximum legal configured batch. */
+    ProducerTopology withProductMinimums(Map<String,Integer> minimums) {
+        if(!scaleProductCapacity) return this;
+        var sized=slots.stream().map(s->s.role()==Role.PRODUCT
+            ?new Slot(s.id(),s.role(),Math.max(s.capacity(),minimums.getOrDefault(s.id(),0)),s.insert(),s.extract(),s.fluid())
+            :s).toList();
+        return new ProducerTopology(sized,channels,exportFace,baselineTools,physicalWearFallback,scaleProductCapacity);
     }
 
     public int index(String id) {
