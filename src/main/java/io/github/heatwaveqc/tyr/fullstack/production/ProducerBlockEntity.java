@@ -85,6 +85,7 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         try {
             var identity=configurationIdentity();
             if(identity!=null) captured.observeConfiguration(identity);
+            captured.prepare(environment);
             if (!captured.boundaryNext(interval)) return captured.tick(interval,maxUnits,environment,random);
             exportProducts(authorizedTarget);
             if (!live() || runtime!=captured) return new ProducerRuntime.TickResult(false,0);

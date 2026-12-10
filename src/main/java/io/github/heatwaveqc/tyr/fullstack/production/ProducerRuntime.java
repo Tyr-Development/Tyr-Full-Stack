@@ -24,6 +24,8 @@ public final class ProducerRuntime {
     private final ChannelDiagnostic[] diagnostics;
     private Object configurationIdentity;
     private boolean configurationSeen;
+    private Environment previewEnvironment;
+    private boolean previewNeeded=true, previewing, running;
     private int elapsed, interval, nextChannel;
     private boolean busy;
 
@@ -46,10 +48,13 @@ public final class ProducerRuntime {
     /** All production inputs share one clock. Actual input edits reset both paths. */
     private void inputChanged(String slot) {
         resetClock();
+        refreshReadiness();
     }
 
     private void resetClock() {
         elapsed=0;
+        running=false;
+        previewNeeded=true;
         for (int i=0;i<invalidated.length;i++) invalidate(i);
     }
 
@@ -60,10 +65,59 @@ public final class ProducerRuntime {
         setWork(i,ProducerCycle.Work.idle());
     }
 
-    /** Call on a relevant definition/configuration change; no matching or provider discovery here. */
+    /** Reload/configuration event; recheck internal readiness without touching external resources. */
     public void configurationChanged() {
         resetClock();
+        refreshReadiness();
         changed.run();
+    }
+
+    /** Bind the current loaded environment; only initialization or a dirty preview evaluates jobs. */
+    public void prepare(Environment environment) {
+        previewEnvironment=Objects.requireNonNull(environment);
+        refreshReadiness();
+    }
+
+    public boolean clockRunning() { return running; }
+
+    private void refreshReadiness() {
+        if (!previewNeeded || busy || previewing || previewEnvironment==null) return;
+        previewNeeded=false;
+        previewing=true;
+        running=false;
+        try {
+            for(int i=0;i<diagnostics.length;i++) {
+                long revision=revisions[i];
+                Optional<Job> job;
+                try {
+                    job=previewEnvironment.live()?previewEnvironment.job(topology.channels().get(i)):Optional.empty();
+                } catch(RuntimeException invalidQuote) {
+                    // A failed preview must not throw after an inventory mutation has committed.
+                    diagnostics[i]=ChannelDiagnostic.unknown();
+                    continue;
+                }
+                if(revisions[i]!=revision || previewNeeded) return;
+                if(job.isEmpty()) {
+                    diagnostics[i]=new ChannelDiagnostic(Readiness.INVALID_CONFIGURATION,CycleOutcome.NOT_RUN,Set.of(),0,0);
+                    continue;
+                }
+                var j=job.orElseThrow();
+                var blocked=blockedSlots(j);
+                var readiness=blocked.size()==j.outputSlots().size()?Readiness.HARVEST_BLOCKED:Readiness.READY;
+                diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.NOT_RUN,blocked,0,0);
+                running|=j.attemptCosts().values().stream().anyMatch(AttemptCost::attemptable);
+            }
+        } finally {
+            previewing=false;
+            if(previewNeeded) running=false;
+        }
+    }
+
+    private static Set<String> blockedSlots(Job job) {
+        var blocked=new LinkedHashSet<String>();
+        for(var entry:job.attemptCosts().entrySet())
+            if(!entry.getValue().yields()) blocked.add(job.outputSlots().get(entry.getKey()));
+        return blocked;
     }
 
     /** Cheap immutable-definition identity observation. First observation after load is conservative. */
@@ -146,7 +200,7 @@ public final class ProducerRuntime {
 
     public boolean boundaryNext(int requested) {
         if (requested<1 || requested>ProducerCycle.MAX_INTERVAL) throw new IllegalArgumentException("Invalid interval");
-        return (interval==0 || interval==requested ? elapsed : 0)+1>=requested;
+        return running && (interval==0 || interval==requested ? elapsed : 0)+1>=requested;
     }
 
     public TickResult tick(int requested,int maxUnits,Environment environment,RandomGenerator random) {
@@ -154,7 +208,8 @@ public final class ProducerRuntime {
         Objects.requireNonNull(environment);
         Objects.requireNonNull(random);
         boundaryNext(requested);
-        if (busy) return new TickResult(false,0);
+        if (busy || previewing) return new TickResult(false,0);
+        prepare(environment);
         if (interval!=requested) {
             if (interval!=0) {
                 elapsed=0;
@@ -163,11 +218,12 @@ public final class ProducerRuntime {
             }
             interval=requested;
         }
-        if (++elapsed<interval) return new TickResult(false,0);
+        if (!running || ++elapsed<interval) return new TickResult(false,0);
         elapsed=0;
         busy=true;
         try {
             int completed=0, attempts=0;
+            boolean anyAttemptable=false;
             int first=nextChannel;
             nextChannel=(first+1)%invalidated.length;
             for (int offset=0;offset<invalidated.length;offset++) {
@@ -187,15 +243,14 @@ public final class ProducerRuntime {
                     continue;
                 }
                 Job j=selected.orElseThrow();
-                var blocked=new LinkedHashSet<String>();
-                for(var entry:j.attemptCosts().entrySet())
-                    if(!entry.getValue().yields()) blocked.add(j.outputSlots().get(entry.getKey()));
+                var blocked=blockedSlots(j);
                 var readiness=blocked.size()==j.outputSlots().size()?Readiness.HARVEST_BLOCKED:Readiness.READY;
                 if (j.attemptCosts().values().stream().noneMatch(AttemptCost::attemptable)) {
                     diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.NOT_RUN,blocked,0,0);
                     setWork(i,ProducerCycle.Work.idle());
                     continue;
                 }
+                anyAttemptable=true;
                 if (inventory.congested(channel)) {
                     diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.OUTPUT_BLOCKED,blocked,0,0);
                     setWork(i,ProducerCycle.Work.idle());
@@ -257,11 +312,13 @@ public final class ProducerRuntime {
                     setWork(i,work.settled(j.ticksPerUnit(),done));
                 }
             }
+            if(!previewNeeded) running=anyAttemptable;
             return new TickResult(true,completed);
         } finally {
             // Never carry unfinished work or a payment intent into another cycle.
             Arrays.fill(invalidated,false);
             busy=false;
+            refreshReadiness();
             changed.run();
         }
     }
