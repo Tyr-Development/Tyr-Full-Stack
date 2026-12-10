@@ -178,6 +178,7 @@ class ProductionPlannerTest {
     @Test void physicalWearWorksWithoutRepairPriceButDoesNotWaiveBaseCost() {
         var attempts=Map.of(SAND.item(),new AttemptCost(true,Map.of(),new VirtualWear(2,0,Map.of())));
         assertEquals(2,planAttempts(recipe(group()),List.of(),attempts,o->true,new Random(1),true).orElseThrow().physicalDamage());
+        assertTrue(planAttempts(recipe(group()),List.of(),attempts,o->true,new Random(1),false).isEmpty());
         assertTrue(planAttempts(recipe(group(new Requirement(FE,1))),List.of(),attempts,o->true,new Random(1),true).isEmpty());
     }
 }

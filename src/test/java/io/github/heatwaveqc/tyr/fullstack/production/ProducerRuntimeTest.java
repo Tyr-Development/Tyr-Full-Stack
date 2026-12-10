@@ -421,4 +421,23 @@ class ProducerRuntimeTest {
         assertEquals(0,runtime.cycle().channels().getFirst().ticks());
         assertEquals(0,world.debits);
     }
+    @Test void failedHarvestBurnsPhysicalWearWithoutProducing() {
+        var base=ProducerTopologyTest.font();
+        var topology=new ProducerTopology(base.slots(),base.channels(),base.exportFace(),base.baselineTools(),true,true);
+        var runtime=new ProducerRuntime(topology,()->{});
+        runtime.inventory().manualView(()->true,(s,item)->true).insertItem(topology.index("core"),
+            new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL),false);
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                jobs++;
+                return Optional.of(new ProducerRuntime.Job("failed",30,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),
+                    Map.of(COBBLE.item(),new AttemptCost(false,Map.of(),new VirtualWear(1,0,Map.of())))));
+            }
+        };
+        ticks(runtime,world,30,30);
+        assertEquals(2,runtime.inventory().itemIdentity("core").getDamageValue());
+        assertEquals(0,runtime.inventory().count("ns_primary")+runtime.inventory().count("ew_primary"));
+        assertEquals(0,world.debits);
+    }
 }

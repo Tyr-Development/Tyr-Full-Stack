@@ -114,6 +114,8 @@ public final class ProductionPlanner {
         if (!attempts.keySet().equals(recipe.outputs().stream().map(Outcome::item)
                 .collect(java.util.stream.Collectors.toSet())))
             throw new IllegalArgumentException("Missing outcome attempt costs");
+        if(!physicalFallback && attempts.values().stream().anyMatch(a->a.wear().damagePoints()>0 && a.wear().costPerPoint().isEmpty()))
+            return Optional.empty();
         var sorted=ordered(reservoirs);
         var costs=new LinkedHashMap<ResourceKey,Long>();
         for(var attempt:attempts.values())
