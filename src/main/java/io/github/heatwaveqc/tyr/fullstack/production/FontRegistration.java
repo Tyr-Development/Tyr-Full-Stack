@@ -65,15 +65,18 @@ public final class FontRegistration {
          * and backing identity policy. No public ticker or capability activation here.
          */
         ProducerRuntime.Environment providerEnvironment(ProviderDiscovery.Range range,ForgeEnergyProvider.Access access,
-                Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
+                StationaryMagicProvider.Access magicAccess,Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
             if(!live() || !(getLevel() instanceof ServerLevel server))
                 throw new IllegalStateException("Provider environment requires loaded server tile");
             var wear=Map.copyOf(wearCosts);
             var operating=Map.copyOf(operatingCosts);
             java.util.function.BooleanSupplier attached=()->live() && getLevel()==server;
-            var fe=new ForgeEnergyProvider(server,attached,access);
+            var providers=new ArrayList<ProviderDiscovery.Provider>();
+            providers.add(new ForgeEnergyProvider(server,attached,access));
+            providers.addAll(StationaryMagicProvider.installed(server,attached,magicAccess));
+            var installed=List.copyOf(providers);
             return ProviderDiscovery.environment(channel->miningJob(channel,wear,operating),
-                ()->ProviderDiscovery.discover(getBlockPos(),range,server::hasChunkAt,attached,List.of(fe)),attached);
+                ()->ProviderDiscovery.discover(getBlockPos(),range,server::hasChunkAt,attached,installed),attached);
         }
 
         /** Internal single match, then native work quote per weighted outcome. */
