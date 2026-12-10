@@ -152,15 +152,15 @@ public final class StationaryMagicProvider {
         return (int)n;
     }
 
-    private static Method method(Object target,String name,Class<?>... types) {
+    static Method method(Object target,String name,Class<?>... types) {
         try { return target.getClass().getMethod(name,types); }
         catch(ReflectiveOperationException | LinkageError e) { throw new IllegalStateException("Unsupported native provider ABI",e); }
     }
-    private static Object call(Method method,Object target,Object... args) {
+    static Object call(Method method,Object target,Object... args) {
         try { return method.invoke(target,args); }
         catch(ReflectiveOperationException | LinkageError e) { throw new IllegalStateException("Native provider call failed",e); }
     }
-    private static int integer(Method method,Object target,Object... args) {
+    static int integer(Method method,Object target,Object... args) {
         return (Integer)call(method,target,args);
     }
 }
