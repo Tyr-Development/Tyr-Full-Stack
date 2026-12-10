@@ -440,4 +440,31 @@ class ProducerRuntimeTest {
         assertEquals(0,runtime.inventory().count("ns_primary")+runtime.inventory().count("ew_primary"));
         assertEquals(0,world.debits);
     }
+    @Test void providerSnapshotIsLazySharedAndExpiredAtBoundary() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        var world=new World();
+        world.paid=true;
+        var scans=new java.util.concurrent.atomic.AtomicInteger();
+        var live=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var environment=ProviderDiscovery.environment(world::job,()->{
+            scans.incrementAndGet();
+            return ProviderDiscovery.discover(net.minecraft.core.BlockPos.ZERO,ProviderDiscovery.Range.DEFAULT,
+                pos->true,live::get,List.of(pos->List.of(new ProviderDiscovery.Candidate("source",FE,world.balance,100,
+                    world.resolver(null).resolve(new Allocation("source",FE,1,1)).orElseThrow()))));
+        },live::get);
+        var rng=new Random(7);
+        for(int n=0;n<99;n++) runtime.tick(100,100,environment,rng);
+        assertEquals(0,scans.get());
+        runtime.tick(100,100,environment,rng);
+        assertEquals(1,scans.get());
+        assertEquals(64,world.balance);
+        assertEquals(3,runtime.inventory().count("ns_primary"));
+        assertEquals(3,runtime.inventory().count("ew_primary"));
+        assertTrue(environment.resolver(null).resolve(new Allocation("source",FE,1,1)).isEmpty());
+        world.paid=false;
+        runtime.configurationChanged();
+        for(int n=0;n<100;n++) runtime.tick(100,100,environment,rng);
+        assertEquals(1,scans.get());
+        assertEquals(64,world.balance);
+    }
 }
