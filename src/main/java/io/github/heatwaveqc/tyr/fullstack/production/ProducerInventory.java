@@ -22,6 +22,14 @@ public final class ProducerInventory {
     private final ProducerTopology topology;
     private final List<BulkOutput<Identity>> contents;
     private final Runnable changed;
+    private java.util.function.Consumer<String> inputChanged=id->{};
+
+    void onInputChanged(java.util.function.Consumer<String> listener) { inputChanged=Objects.requireNonNull(listener); }
+    private void slotChanged(int index) {
+        var slot=topology.slots().get(index);
+        if (slot.role()!=Role.PRODUCT) inputChanged.accept(slot.id());
+        changed.run();
+    }
     private final List<FluidStack> fluids;
     // A positive pending offer quarantines that buffer until explicitly reconciled.
     private final int[] exportPending;
@@ -135,7 +143,7 @@ public final class ProducerInventory {
             if (amount == 0 || !buffer.canAppend(identity, stack.getMaxStackSize(), amount, limit)) return stack;
             if (!simulate) {
                 contents.set(slot, buffer.append(identity, stack.getMaxStackSize(), amount, limit).orElseThrow());
-                changed.run();
+                slotChanged(slot);
             }
             return amount == stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - amount);
         }
@@ -149,7 +157,7 @@ public final class ProducerInventory {
             ItemStack result = buffer.identity().stack(offered);
             if (!simulate) {
                 contents.set(slot, buffer.removeAccepted(offered));
-                changed.run();
+                slotChanged(slot);
             }
             return result;
         }
@@ -229,7 +237,7 @@ public final class ProducerInventory {
                     if (amount<=0) continue;
                     if (action.execute()) {
                         fluids.set(i,resource.copyWithAmount(current.getAmount()+amount));
-                        changed.run();
+                        slotChanged(i);
                     }
                     return amount;
                 }
@@ -254,7 +262,7 @@ public final class ProducerInventory {
                 var result=current.copyWithAmount(amount);
                 if (action.execute()) {
                     fluids.set(i,amount==current.getAmount()?FluidStack.EMPTY:current.copyWithAmount(current.getAmount()-amount));
-                    changed.run();
+                    slotChanged(i);
                 }
                 return result;
             }

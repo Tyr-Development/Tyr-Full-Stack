@@ -36,7 +36,7 @@ public abstract class ProducerBlockEntity extends BlockEntity {
 
     protected final ProducerTopology topology() { return topology; }
     protected final ProducerInventory inventory() { return runtime.inventory(); }
-    /** Removal/drop handling must retain unresolved payments and ambiguous export state. */
+    /** Removal/drop handling must not interrupt an active cycle or ambiguous export. */
     protected final boolean hasUnsettledState() { return ticking || runtime.hasUnsettledState(); }
     protected final boolean live() {
         Level current=getLevel();
@@ -81,9 +81,17 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         ticking=true;
         var captured=runtime;
         try {
-            if (captured.boundaryNext(interval)) exportProducts(authorizedTarget);
+            if (!captured.boundaryNext(interval)) return captured.tick(interval,maxUnits,environment,random);
+            exportProducts(authorizedTarget);
             if (!live() || runtime!=captured) return new ProducerRuntime.TickResult(false,0);
-            var result=captured.tick(interval,maxUnits,environment,random);
+            var result=captured.tick(interval,maxUnits,new ProducerRuntime.Environment() {
+                public java.util.Optional<ProducerRuntime.Job> job(ProducerTopology.Channel channel) { return environment.job(channel); }
+                public java.util.List<ProductionPlanner.Reservoir> reservoirs(ProducerTopology.Channel channel,ProducerRuntime.Job job) {
+                    return environment.reservoirs(channel,job);
+                }
+                public PaymentExecutor.Resolver resolver(ProducerTopology.Channel channel) { return environment.resolver(channel); }
+                public boolean live() { return ProducerBlockEntity.this.live() && runtime==captured && environment.live(); }
+            },random);
             if (result.completedUnits()>0 && runtime==captured) exportProducts(authorizedTarget);
             return result;
         } finally { ticking=false; }

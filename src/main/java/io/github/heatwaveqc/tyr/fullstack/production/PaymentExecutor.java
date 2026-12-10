@@ -32,6 +32,39 @@ public final class PaymentExecutor {
     public enum Status { BLOCKED, PROGRESSED, PAID, UNCERTAIN }
     public record Result(PaymentJournal journal, Status status) {}
 
+    /**
+     * One synchronous attempt. Preflight every required presence before any debit.
+     * A short/throwing debit abandons the operation; never replay or produce unpaid output.
+     * Ordinary Minecraft save ordering applies, not cross-chunk atomicity.
+     */
+    public static boolean payOnce(ProductionPlanner.Plan plan,Resolver resolver,java.util.function.BooleanSupplier eligible) {
+        try {
+            if (!eligible.getAsBoolean()) return false;
+            for (var allocation:plan.allocations()) {
+                var source=resolver.resolve(allocation);
+                if (source.isEmpty() || source.orElseThrow().available(allocation.required())!=allocation.required())
+                    return false;
+            }
+            for (var allocation:plan.allocations()) {
+                if (!eligible.getAsBoolean()) return false;
+                var source=resolver.resolve(allocation);
+                if (source.isEmpty() || source.orElseThrow().available(allocation.required())!=allocation.required())
+                    return false;
+                if (allocation.debit()>0 && source.orElseThrow().debit(allocation.debit())!=allocation.debit())
+                    return false;
+            }
+            for (var allocation:plan.allocations()) {
+                long remaining=allocation.required()-allocation.debit();
+                if (remaining==0) continue;
+                var source=resolver.resolve(allocation);
+                if (source.isEmpty() || source.orElseThrow().available(remaining)!=remaining) return false;
+            }
+            return eligible.getAsBoolean();
+        } catch (RuntimeException failed) {
+            return false;
+        }
+    }
+
     public static Result advance(PaymentJournal journal, Resolver resolver, Store store,
                                  Predicate<PaymentJournal> stillEligible) {
         Objects.requireNonNull(journal);
