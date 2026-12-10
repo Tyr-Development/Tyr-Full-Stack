@@ -3,8 +3,10 @@ package io.github.heatwaveqc.tyr.fullstack.production;
 import com.google.gson.JsonParser;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import io.github.heatwaveqc.tyr.fullstack.ModIdentity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -57,19 +59,47 @@ public final class FontRegistration {
         FontTile(BlockPos pos,BlockState state) {
             super(TILE.get(),pos,state,ProducerRecipeReload.definitions().topologies().getOrDefault(ID,bundledTopology()));
         }
-        /** Internal match-to-job bridge; caller still owns authorization, target/hardness and resource quotes. */
-        Optional<ProducerRuntime.Job> miningJob(ProducerTopology.Channel channel,BlockState target,double hardness,
-                int damagePoints,Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
+        /** Internal single match, then native work quote per weighted outcome. */
+        Optional<ProducerRuntime.Job> miningJob(ProducerTopology.Channel channel,
+                Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
             if(!live() || !(getLevel() instanceof ServerLevel server) || channel.tool()==null
                 || !topology().channels().contains(channel)) return Optional.empty();
             var definitions=ProducerRecipeReload.definitions();
             if(!topology().equals(definitions.topologies().get(ID))) return Optional.empty();
             var selected=definitions.recipes().match(ID,channel,inventory());
             if(selected.isEmpty()) return Optional.empty();
+            var definition=selected.orElseThrow();
             var tool=inventory().itemIdentity(channel.tool());
-            return NativeMiningQuote.quote(tool,target,hardness,server.registryAccess(),damagePoints,wearCosts)
-                .flatMap(work->ProducerJobFactory.bind(definitions,ID,topology(),channel,inventory(),
-                    selected.orElseThrow(),work,operatingCosts,server.registryAccess()));
+            var baseline=new ArrayList<ItemStack>();
+            for(var id:topology().baselineTools()) {
+                var item=BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id));
+                if(item.isEmpty()) return Optional.empty();
+                var stack=new ItemStack(item.orElseThrow());
+                if(stack.get(net.minecraft.core.component.DataComponents.TOOL)==null) return Optional.empty();
+                baseline.add(stack);
+            }
+            var quotes=new LinkedHashMap<String,NativeMiningQuote>();
+            for(var outcome:definition.production().outputs()) {
+                String reference=definition.miningTargets().get(outcome.item());
+                Block block;
+                if(reference!=null) {
+                    var found=BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(reference));
+                    if(found.isEmpty()) return Optional.empty();
+                    block=found.orElseThrow();
+                } else {
+                    var item=BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(outcome.item()));
+                    if(item.isEmpty() || !(item.orElseThrow() instanceof BlockItem blockItem)) return Optional.empty();
+                    block=blockItem.getBlock();
+                }
+                var target=block.defaultBlockState();
+                var quote=NativeMiningQuote.attempt(tool,baseline,target,target.getDestroySpeed(server,getBlockPos()),
+                    server.registryAccess(),wearCosts);
+                if(quote.isEmpty()) return Optional.empty();
+                quotes.put(outcome.item(),quote.orElseThrow());
+            }
+            if(quotes.values().stream().noneMatch(q->q.yields() || q.installed())) return Optional.empty();
+            return ProducerJobFactory.bindMatched(ID,topology(),channel,inventory(),definition,quotes,
+                operatingCosts,server.registryAccess());
         }
     }
 }

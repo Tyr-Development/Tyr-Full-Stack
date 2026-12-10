@@ -25,7 +25,7 @@ public record ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topolog
         return fits(topology,channel.modifier(),recipe.modifier()) && fits(topology,channel.tool(),recipe.tool());
     }
     private static boolean fits(ProducerTopology topology,String id,ProducerRecipeDefinition.Input input) {
-        if(input.kind()==Kind.EMPTY) return true;
+        if(input.kind()==Kind.EMPTY || input.kind()==Kind.ANY) return true;
         if(id==null) return false;
         var slot=topology.slots().get(topology.index(id));
         return input.kind()==Kind.FLUID ? slot.fluid()!=null && input.amount()<=slot.fluid().capacity()

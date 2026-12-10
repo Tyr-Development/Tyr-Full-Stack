@@ -54,6 +54,22 @@ public final class ProductionPlanner {
         }
     }
 
+    /** Per-outcome operating quote. A failed harvest consumes the selected wear but yields no item. */
+    public record AttemptCost(boolean yields,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+        public AttemptCost {
+            operatingCosts=Map.copyOf(operatingCosts);
+            Objects.requireNonNull(wear);
+            if (operatingCosts.values().stream().anyMatch(v->v<=0))
+                throw new IllegalArgumentException("Invalid operating costs");
+        }
+    }
+
+    static Map<String,AttemptCost> uniformCosts(ProductionRecipe recipe,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+        var result=new LinkedHashMap<String,AttemptCost>();
+        for (var output:recipe.outputs()) result.put(output.item(),new AttemptCost(true,operatingCosts,wear));
+        return Map.copyOf(result);
+    }
+
     private record Need(ResourceKey resource, long baseAmount, long operatingAmount, Requirement requirement) {
         long total() { return Math.addExact(baseAmount, operatingAmount); }
     }
@@ -74,13 +90,21 @@ public final class ProductionPlanner {
     public static Optional<Plan> plan(ProductionRecipe recipe, List<Reservoir> reservoirs,
                                       Map<ResourceKey, Long> operatingCosts, VirtualWear wear,
                                       Predicate<Outcome> outputFits, RandomGenerator random) {
+        return planAttempts(recipe,reservoirs,uniformCosts(recipe,operatingCosts,wear),outputFits,random);
+    }
+
+    public static Optional<Plan> planAttempts(ProductionRecipe recipe,List<Reservoir> reservoirs,
+                                      Map<String,AttemptCost> attempts,Predicate<Outcome> outputFits,RandomGenerator random) {
         Objects.requireNonNull(recipe);
-        Objects.requireNonNull(wear);
         Objects.requireNonNull(outputFits);
         Objects.requireNonNull(random);
-        var sorted = ordered(reservoirs);
-        var fixedCosts = Map.copyOf(operatingCosts);
-        var costs = maximumCosts(fixedCosts,wear);
+        if (!attempts.keySet().equals(recipe.outputs().stream().map(Outcome::item)
+                .collect(java.util.stream.Collectors.toSet())))
+            throw new IllegalArgumentException("Missing outcome attempt costs");
+        var sorted=ordered(reservoirs);
+        var costs=new LinkedHashMap<ResourceKey,Long>();
+        for(var attempt:attempts.values())
+            maximumCosts(attempt.operatingCosts(),attempt.wear()).forEach((key,value)->costs.merge(key,value,Math::max));
         if (!recipe.outputs().stream().allMatch(outputFits)) return Optional.empty();
 
         for (int i = 0; i < recipe.paymentOptions().size(); i++) {
@@ -89,8 +113,12 @@ public final class ProductionPlanner {
             if (selected.size() != needs.size()) continue;
 
             Outcome outcome = chooseOutcome(recipe.outputs(), random);
-            var actualOperating = new LinkedHashMap<>(fixedCosts);
-            wear.rollCosts(random).forEach((key, value) -> actualOperating.merge(key, value, Math::addExact));
+            var attempt=attempts.get(outcome.item());
+            // Preflight all possible costs before random selection; pay only the selected attempt.
+            needs=needs(recipe.paymentOptions().get(i),maximumCosts(attempt.operatingCosts(),attempt.wear()));
+            selected=select(needs,sorted);
+            var actualOperating = new LinkedHashMap<>(attempt.operatingCosts());
+            attempt.wear().rollCosts(random).forEach((key, value) -> actualOperating.merge(key, value, Math::addExact));
             var allocations = new ArrayList<Allocation>();
             for (int j = 0; j < needs.size(); j++) {
                 Need need = needs.get(j);

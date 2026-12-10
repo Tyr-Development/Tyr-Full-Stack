@@ -132,5 +132,11 @@
       ]
     }
   ],
-  "export": "up"
+  "export": "up",
+  "baseline_tools": [
+    "minecraft:wooden_pickaxe",
+    "minecraft:wooden_shovel",
+    "minecraft:wooden_axe",
+    "minecraft:wooden_hoe"
+  ]
 }

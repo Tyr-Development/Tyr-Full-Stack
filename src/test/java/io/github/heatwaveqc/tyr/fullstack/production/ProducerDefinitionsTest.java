@@ -52,6 +52,34 @@ class ProducerDefinitionsTest {
         assertEquals(0,tool.getDamageValue());
         assertTrue(NativeMiningQuote.intrinsic(tool,target,2,0,0,false,1,Map.of()).isEmpty());
     }
+    @Test void baselineFallbackAndFailedAttemptSelection() {
+        var real=new NativeMiningQuote(25,new VirtualWear(1,0,Map.of()),true,true);
+        var fallback=new NativeMiningQuote(15,VirtualWear.NONE,true,false);
+        var failure=new NativeMiningQuote(100,new VirtualWear(1,0,Map.of()),false,true);
+        var installed=Optional.of(new NativeMiningQuote.Candidate(real,true));
+        var virtual=List.of(new NativeMiningQuote.Candidate(fallback,true));
+        assertEquals(real,NativeMiningQuote.choose(installed,virtual).orElseThrow());
+        assertEquals(fallback,NativeMiningQuote.choose(Optional.of(new NativeMiningQuote.Candidate(real,false)),virtual).orElseThrow());
+        assertEquals(fallback,NativeMiningQuote.choose(Optional.empty(),virtual).orElseThrow());
+        assertEquals(failure,NativeMiningQuote.choose(Optional.of(new NativeMiningQuote.Candidate(failure,true)),List.of()).orElseThrow());
+        assertEquals(100,MiningWork.ticks(2,2,0,100).orElseThrow());
+        assertEquals(4,FontRegistration.bundledTopology().baselineTools().size());
+    }
+
+    @Test void omittedToolAllowsEmptyAndInstalledCore() {
+        var json=JsonParser.parseString(RECIPE).getAsJsonObject();
+        json.remove("tool");
+        var def=ProducerRecipeCatalog.decode(ResourceLocation.parse("test:baseline"),json);
+        var layout=ProducerTopologyTest.font();
+        var channel=layout.channels().getFirst();
+        var inv=new ProducerInventory(layout,()->{});
+        inv.manualFluidView("ns_a",()->true,(s,f)->true).fill(new FluidStack(Fluids.LAVA,1000),FluidAction.EXECUTE);
+        inv.manualFluidView("ns_b",()->true,(s,f)->true).fill(new FluidStack(Fluids.WATER,1000),FluidAction.EXECUTE);
+        assertTrue(def.matches(channel,inv));
+        inv.manualView(()->true,(s,i)->true).insertItem(layout.index("core"),new ItemStack(Items.WOODEN_PICKAXE),false);
+        assertTrue(def.matches(channel,inv));
+    }
+
     @Test void exactFingerprintSurvivesReloadAndChangesWithToolOrRecipe() {
         var layout=ProducerTopologyTest.font();
         var channel=layout.channels().getFirst();

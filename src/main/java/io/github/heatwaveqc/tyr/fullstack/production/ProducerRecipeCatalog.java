@@ -36,22 +36,27 @@ public final class ProducerRecipeCatalog {
         return new ProducerRecipeCatalog(recipes);
     }
     public static ProducerRecipeDefinition decode(ResourceLocation id,JsonObject data) {
-        fields(data,"topology","sockets","modifier","tool","priority","production");
+        fields(data,"topology","sockets","modifier","tool","priority","production","mining_targets");
         var sockets=new ArrayList<Input>();
         var array=required(data,"sockets").getAsJsonArray();
         if(array.size()>512) throw new IllegalArgumentException("Too many sockets");
         for(var entry:array) sockets.add(input(entry.getAsJsonObject()));
+        var targets=new LinkedHashMap<String,String>();
+        if(data.has("mining_targets")) {
+            var obj=required(data,"mining_targets").getAsJsonObject();
+            for(var key:obj.keySet()) targets.put(key,string(obj,key));
+        }
         return new ProducerRecipeDefinition(id,ResourceLocation.parse(string(data,"topology")),sockets,
-            input(required(data,"modifier").getAsJsonObject()),input(required(data,"tool").getAsJsonObject()),
+            input(required(data,"modifier").getAsJsonObject()),data.has("tool")?input(required(data,"tool").getAsJsonObject()):new Input(Kind.ANY,null,0),
             data.has("priority")?integer(data,"priority"):0,
-            ProductionRecipeJson.decode(required(data,"production").getAsJsonObject()));
+            ProductionRecipeJson.decode(required(data,"production").getAsJsonObject()),targets);
     }
     private static Input input(JsonObject obj) {
         fields(obj,"kind","id","amount");
         Kind kind=Kind.valueOf(string(obj,"kind").toUpperCase(Locale.ROOT));
-        if(kind==Kind.EMPTY) {
+        if(kind==Kind.EMPTY || kind==Kind.ANY) {
             if(obj.has("id")||obj.has("amount")) throw new IllegalArgumentException("Empty input cannot have identity or amount");
-            return Input.empty();
+            return new Input(kind,null,0);
         }
         return new Input(kind,ResourceLocation.parse(string(obj,"id")),integer(obj,"amount"));
     }

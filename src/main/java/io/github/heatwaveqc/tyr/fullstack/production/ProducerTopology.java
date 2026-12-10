@@ -4,7 +4,11 @@ import java.util.*;
 import net.minecraft.core.Direction;
 
 /** Stable logical machine slots and channel wiring; presentation is independent. */
-public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face exportFace) {
+public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face exportFace,
+                               List<String> baselineTools) {
+    public ProducerTopology(List<Slot> slots,List<Channel> channels,Face exportFace) {
+        this(slots,channels,exportFace,List.of());
+    }
     public enum Role { SOCKET, MODIFIER, TOOL, PRODUCT }
     public enum Face {
         DOWN, UP, NORTH, SOUTH, WEST, EAST, UNSIDED;
@@ -52,6 +56,10 @@ public record ProducerTopology(List<Slot> slots, List<Channel> channels, Face ex
     public ProducerTopology {
         slots = List.copyOf(slots);
         channels = List.copyOf(channels);
+        baselineTools=List.copyOf(baselineTools);
+        if (baselineTools.size()>16 || new HashSet<>(baselineTools).size()!=baselineTools.size()
+            || baselineTools.stream().anyMatch(id->!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")))
+            throw new IllegalArgumentException("Invalid baseline tool profile");
         if (slots.isEmpty() || slots.size() > 512 || channels.isEmpty() || channels.size() > 64
             || exportFace == Face.UNSIDED) throw new IllegalArgumentException("Invalid producer topology");
         var byId = new HashMap<String, Slot>();

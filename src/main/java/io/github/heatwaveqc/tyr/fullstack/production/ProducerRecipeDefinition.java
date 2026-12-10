@@ -12,21 +12,28 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
  * Positional sockets are explicit; reverse arrangements require a separate definition.
  */
 public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation topology,
-        List<Input> sockets, Input modifier, Input tool, int priority, ProductionRecipe production) {
-    public enum Kind { EMPTY, ITEM, ITEM_TAG, FLUID }
+        List<Input> sockets, Input modifier, Input tool, int priority, ProductionRecipe production,
+        Map<String,String> miningTargets) {
+    public ProducerRecipeDefinition(ResourceLocation id,ResourceLocation topology,List<Input> sockets,
+            Input modifier,Input tool,int priority,ProductionRecipe production) {
+        this(id,topology,sockets,modifier,tool,priority,production,Map.of());
+    }
+    public enum Kind { EMPTY, ITEM, ITEM_TAG, FLUID, ANY }
     public record Input(Kind kind,ResourceLocation key,int amount) {
         public Input {
             Objects.requireNonNull(kind);
-            if (kind==Kind.EMPTY ? key!=null || amount!=0 : key==null || amount<1)
+            if (kind==Kind.EMPTY || kind==Kind.ANY ? key!=null || amount!=0 : key==null || amount<1)
                 throw new IllegalArgumentException("Invalid retained input");
         }
         public static Input empty() { return new Input(Kind.EMPTY,null,0); }
         public boolean matches(ProducerInventory inventory,String slot) {
+            if (kind==Kind.ANY) return true;
             if (slot==null) return kind==Kind.EMPTY;
             var item=inventory.itemIdentity(slot);
             var fluid=inventory.socketFluid(slot);
             return switch(kind) {
                 case EMPTY -> item.isEmpty() && fluid.isEmpty();
+                case ANY -> true;
                 case ITEM -> fluid.isEmpty() && inventory.count(slot)>=amount && !item.isEmpty()
                     && BuiltInRegistries.ITEM.getKey(item.getItem()).equals(key);
                 case ITEM_TAG -> fluid.isEmpty() && inventory.count(slot)>=amount && !item.isEmpty()
@@ -43,7 +50,13 @@ public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation top
         Objects.requireNonNull(modifier);
         Objects.requireNonNull(tool);
         Objects.requireNonNull(production);
-        if (sockets.isEmpty() || sockets.size()>512 || modifier.kind()==Kind.FLUID || tool.kind()==Kind.FLUID)
+        miningTargets=Map.copyOf(miningTargets);
+        if (!production.outputs().stream().map(ProductionRecipe.Outcome::item).collect(java.util.stream.Collectors.toSet())
+                .containsAll(miningTargets.keySet())
+            || miningTargets.values().stream().anyMatch(targetId->!targetId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")))
+            throw new IllegalArgumentException("Invalid mining target override");
+        if (sockets.isEmpty() || sockets.size()>512 || modifier.kind()==Kind.FLUID || tool.kind()==Kind.FLUID
+            || modifier.kind()==Kind.ANY || sockets.stream().anyMatch(input->input.kind()==Kind.ANY))
             throw new IllegalArgumentException("Invalid recipe input roles");
     }
     public boolean matches(Channel channel,ProducerInventory inventory) {

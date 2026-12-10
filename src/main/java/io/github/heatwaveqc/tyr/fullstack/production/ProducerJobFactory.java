@@ -27,6 +27,15 @@ public final class ProducerJobFactory {
             return Optional.empty();
         var match=definitions.recipes().match(topologyId,channel,inventory);
         if(match.isEmpty() || !match.orElseThrow().equals(expected)) return Optional.empty();
+        var quotes=new LinkedHashMap<String,NativeMiningQuote>();
+        for(var outcome:expected.production().outputs()) quotes.put(outcome.item(),work);
+        return bindMatched(topologyId,layout,channel,inventory,expected,quotes,operatingCosts,registries);
+    }
+
+    /** Only a caller holding the single current catalog match may invoke this seam. */
+    static Optional<ProducerRuntime.Job> bindMatched(ResourceLocation topologyId,ProducerTopology layout,
+            Channel channel,ProducerInventory inventory,ProducerRecipeDefinition expected,
+            Map<String,NativeMiningQuote> quotes,Map<ResourceKey,Long> operatingCosts,HolderLookup.Provider registries) {
         var digest=new Fingerprint();
         digest.add(topologyId.toString());
         digest.add(channel.toString());
@@ -60,13 +69,30 @@ public final class ProducerJobFactory {
             digest.add(fluid.isEmpty()?"empty_fluid":"fluid");
             if(!fluid.isEmpty()) digest.tag(fluid.save(registries));
         }
-        digest.add(Long.toString(work.ticksPerUnit()));
-        digest.add(Integer.toString(work.wear().damagePoints()));
-        digest.add(Integer.toString(work.wear().unbreaking()));
-        digest.costs(work.wear().costPerPoint());
-        digest.costs(operatingCosts);
-        return Optional.of(new ProducerRuntime.Job(digest.finish(),work.ticksPerUnit(),production,
-            expected.outputSlots(channel),operatingCosts,work.wear()));
+        var attempts=new LinkedHashMap<String,ProductionPlanner.AttemptCost>();
+        var weighted=java.math.BigInteger.ZERO;
+        var weights=java.math.BigInteger.ZERO;
+        for (var outcome:production.outputs()) {
+            var quote=quotes.get(outcome.item());
+            if(quote==null) return Optional.empty();
+            digest.add(expected.miningTargets().getOrDefault(outcome.item(),outcome.item()));
+            digest.add(Long.toString(quote.ticksPerUnit()));
+            digest.add(Boolean.toString(quote.yields()));
+            digest.add(Boolean.toString(quote.installed()));
+            digest.add(Integer.toString(quote.wear().damagePoints()));
+            digest.add(Integer.toString(quote.wear().unbreaking()));
+            digest.costs(quote.wear().costPerPoint());
+            var cost=quote.installed()?operatingCosts:Map.<ResourceKey,Long>of();
+            digest.costs(cost);
+            attempts.put(outcome.item(),new ProductionPlanner.AttemptCost(quote.yields(),cost,quote.wear()));
+            var weight=java.math.BigInteger.valueOf(outcome.weight());
+            weights=weights.add(weight);
+            weighted=weighted.add(weight.multiply(java.math.BigInteger.valueOf(quote.ticksPerUnit())));
+        }
+        // A cycle uses weighted mean attempt duration; no slow-result rejection or pending random work.
+        long duration=weighted.add(weights).subtract(java.math.BigInteger.ONE).divide(weights).longValueExact();
+        return Optional.of(new ProducerRuntime.Job(digest.finish(),duration,production,
+            expected.outputSlots(channel),attempts));
     }
 
     private static final class Fingerprint {

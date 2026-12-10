@@ -9,7 +9,7 @@ public final class ProducerTopologyJson {
     private ProducerTopologyJson() {}
 
     public static ProducerTopology decode(JsonObject json) {
-        fields(json, "slots", "channels", "export");
+        fields(json, "slots", "channels", "export", "baseline_tools");
         var slots = new ArrayList<Slot>();
         for (JsonElement value : array(json, "slots", 512)) {
             var s = value.getAsJsonObject();
@@ -28,7 +28,8 @@ public final class ProducerTopologyJson {
                 optional(c, "tool"), strings(c, "outputs")));
         }
         String export = json.has("export") ? string(json, "export") : "up";
-        return new ProducerTopology(slots, channels, export.equals("off") ? null : face(export));
+        return new ProducerTopology(slots, channels, export.equals("off") ? null : face(export),
+            json.has("baseline_tools")?strings(json,"baseline_tools"):List.of());
     }
 
     private static FluidPort fluid(JsonObject slot) {
