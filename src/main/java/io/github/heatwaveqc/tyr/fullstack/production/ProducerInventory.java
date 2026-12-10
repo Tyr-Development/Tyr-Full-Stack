@@ -33,7 +33,23 @@ public final class ProducerInventory {
     private final List<FluidStack> fluids;
     // A positive pending offer quarantines that buffer until explicitly reconciled.
     private final int[] exportPending;
-    private boolean exporting;
+    private boolean exporting, sealed;
+
+    boolean sealedForRemoval() { return sealed; }
+
+    /** One-shot native removal handoff. Caller must verify authorization and actual block removal
+     * before delivering this payload. Counts and fluids remain exact; no oversized item stacks.
+     * Retain the authoritative snapshot until the native removal succeeds; no replay or auto-drop.
+     */
+    Optional<CompoundTag> sealForRemoval(HolderLookup.Provider registries) {
+        if(sealed || exporting || Arrays.stream(exportPending).anyMatch(n->n>0)) return Optional.empty();
+        var snapshot=save(registries);
+        sealed=true;
+        return Optional.of(snapshot);
+    }
+
+    /** Only an unsuccessful native removal, before delivering any payload, may cancel. */
+    void cancelRemoval() { sealed=false; }
 
     public ProducerInventory(ProducerTopology topology, Runnable changed) {
         this.topology = Objects.requireNonNull(topology);
@@ -71,7 +87,7 @@ public final class ProducerInventory {
     boolean canAppendProduct(String id, ItemStack item, long amount) {
         int index = topology.index(id);
         var slot = topology.slots().get(index);
-        return !exporting && exportPending[index] == 0 && slot.role() == Role.PRODUCT && !item.isEmpty()
+        return !sealed && !exporting && exportPending[index] == 0 && slot.role() == Role.PRODUCT && !item.isEmpty()
             && contents.get(index).canAppend(new Identity(item), item.getMaxStackSize(), amount, slot.capacity());
     }
 
@@ -82,7 +98,7 @@ public final class ProducerInventory {
         return true;
     }
 
-    /** Runtime uses this only in a no-callback transition that also clears its bound journal. */
+    /** No external callbacks between capacity validation and local output append. */
     boolean appendForSettlement(String id, ItemStack item, long amount) {
         if (!canAppendProduct(id, item, amount)) return false;
         int index = topology.index(id);
@@ -120,7 +136,7 @@ public final class ProducerInventory {
         private boolean valid(int slot) { return slot >= 0 && slot < contents.size(); }
         private Slot spec(int slot) { return topology.slots().get(slot); }
         private boolean visible(int slot) {
-            return valid(slot) && !exporting && exportPending[slot] == 0 && authorized.getAsBoolean()
+            return valid(slot) && !sealed && !exporting && exportPending[slot] == 0 && authorized.getAsBoolean()
                 && (manual || spec(slot).insert().contains(face) || spec(slot).extract().contains(face));
         }
 
@@ -209,7 +225,7 @@ public final class ProducerInventory {
         private boolean valid(int tank) { return tank >= 0 && tank < tanks.size(); }
         private Slot slot(int tank) { return topology.slots().get(tanks.get(tank)); }
         private boolean permitted(int tank, boolean fill) {
-            return valid(tank) && !exporting && authorized.getAsBoolean()
+            return valid(tank) && !sealed && !exporting && authorized.getAsBoolean()
                 && (manual || (fill ? slot(tank).fluid().fill() : slot(tank).fluid().drain()).contains(face));
         }
         @Override public int getTanks() { return tanks.size(); }
@@ -279,7 +295,7 @@ public final class ProducerInventory {
     public int exportTo(IItemHandler receiver, BooleanSupplier live) {
         Objects.requireNonNull(receiver);
         Objects.requireNonNull(live);
-        if (exporting || topology.exportFace()==null || !live.getAsBoolean()) return 0;
+        if (sealed || exporting || topology.exportFace()==null || !live.getAsBoolean()) return 0;
         int moved=0;
         exporting=true;
         try {

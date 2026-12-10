@@ -12,7 +12,7 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProductionRecipe.*;
 import static io.github.heatwaveqc.tyr.fullstack.production.ProductionPlanner.*;
 import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 
-/** Loaded server-thread coordinator; no expensive work between boundaries, no persisted payment intent. */
+/** Loaded server-thread coordinator; internal quotes only at input/config events and boundaries. */
 public final class ProducerRuntime {
     public static final int MAX_UNITS_PER_CYCLE = ProducerCycle.MAX_INTERVAL;
     private final ProducerTopology topology;
@@ -78,7 +78,7 @@ public final class ProducerRuntime {
         refreshReadiness();
     }
 
-    public boolean clockRunning() { return running; }
+    public boolean clockRunning() { return running && !inventory.sealedForRemoval(); }
 
     private void refreshReadiness() {
         if (!previewNeeded || busy || previewing || previewEnvironment==null) return;
@@ -192,15 +192,15 @@ public final class ProducerRuntime {
     public record TickResult(boolean boundary,int completedUnits) {}
     public ProducerInventory inventory() { return inventory; }
     public ProducerCycle.State cycle() { return new ProducerCycle.State(elapsed,cycle.channels()); }
-    public boolean busy() { return busy; }
+    public boolean busy() { return busy || previewing; }
     public boolean faulted() { return false; }
     public boolean hasUnsettledState() {
-        return busy || topology.slots().stream().anyMatch(s->inventory.uncertainExport(s.id())>0);
+        return busy() || inventory.sealedForRemoval() || topology.slots().stream().anyMatch(s->inventory.uncertainExport(s.id())>0);
     }
 
     public boolean boundaryNext(int requested) {
         if (requested<1 || requested>ProducerCycle.MAX_INTERVAL) throw new IllegalArgumentException("Invalid interval");
-        return running && (interval==0 || interval==requested ? elapsed : 0)+1>=requested;
+        return clockRunning() && (interval==0 || interval==requested ? elapsed : 0)+1>=requested;
     }
 
     public TickResult tick(int requested,int maxUnits,Environment environment,RandomGenerator random) {
@@ -208,7 +208,7 @@ public final class ProducerRuntime {
         Objects.requireNonNull(environment);
         Objects.requireNonNull(random);
         boundaryNext(requested);
-        if (busy || previewing) return new TickResult(false,0);
+        if (busy() || inventory.sealedForRemoval()) return new TickResult(false,0);
         if(previewEnvironment==null) prepare(environment);
         else refreshReadiness();
         if (interval!=requested) {
@@ -430,6 +430,36 @@ public final class ProducerRuntime {
         }
         for(boolean invalidated:runtime.invalidated) if(invalidated) { runtime.resetClock(); break; }
         return runtime;
+    }
+
+    /** Load the block's exact payload or preserve it verbatim for explicit recovery. */
+    record BlockLoad(ProducerRuntime runtime,CompoundTag quarantine) {
+        boolean quarantined() { return quarantine!=null; }
+        void write(CompoundTag destination,HolderLookup.Provider registries) {
+            if (quarantined()) {
+                for(String key:quarantine.getAllKeys())
+                    destination.put(key,Objects.requireNonNull(quarantine.get(key)).copy());
+            } else destination.put("producer_runtime",runtime.save(registries));
+        }
+    }
+
+    static BlockLoad loadBlock(ProducerTopology topology,Runnable changed,HolderLookup.Provider registries,CompoundTag tag) {
+        try {
+            if(tag.contains("producer_runtime")) {
+                if(!tag.contains("producer_runtime",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer runtime");
+                return new BlockLoad(restore(topology,changed,registries,tag.getCompound("producer_runtime")),null);
+            }
+            if(tag.contains("producer_inventory")) {
+                if(!tag.contains("producer_inventory",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer inventory");
+                return new BlockLoad(fromInventory(topology,changed,registries,tag.getCompound("producer_inventory")),null);
+            }
+            return new BlockLoad(new ProducerRuntime(topology,changed),null);
+        } catch(RuntimeException incompatible) {
+            var original=new CompoundTag();
+            for(String key:List.of("producer_runtime","producer_inventory"))
+                if(tag.contains(key)) original.put(key,Objects.requireNonNull(tag.get(key)).copy());
+            return new BlockLoad(new ProducerRuntime(topology,changed),original);
+        }
     }
 
     public static ProducerRuntime fromInventory(ProducerTopology topology,Runnable changed,
