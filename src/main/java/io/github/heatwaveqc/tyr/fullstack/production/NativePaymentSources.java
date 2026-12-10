@@ -53,6 +53,44 @@ public final class NativePaymentSources {
         };
     }
 
+    /** Reuse typed fluid payment for a verified local single tank. Confirm the real balance
+     * delta as well as the native drain receipt; never call execute for a known short quote.
+     */
+    static Source localFluid(IFluidHandler handler,FluidStack fluid,BooleanSupplier live) {
+        var identity=fluid.copyWithAmount(1);
+        var delegate=fluid(handler,identity,live);
+        java.util.function.IntSupplier balance=()->{
+            if(handler.getTanks()!=1) throw new IllegalStateException("Local tank shape changed");
+            var held=handler.getFluidInTank(0);
+            if(held.isEmpty()) return 0;
+            if(!FluidStack.isSameFluidSameComponents(identity,held))
+                throw new IllegalStateException("Local tank fluid identity changed");
+            return held.getAmount();
+        };
+        return new Source() {
+            public long available(long requested) {
+                int amount=nativeAmount(requested);
+                if(!live.getAsBoolean()) return 0;
+                int before=balance.getAsInt();
+                if(!live.getAsBoolean() || before==0) return 0;
+                long quote=delegate.available(Math.min(amount,before));
+                if(!live.getAsBoolean()) return 0;
+                if(balance.getAsInt()!=before) throw new IllegalStateException("Fluid simulation mutated storage");
+                return live.getAsBoolean()?quote:0;
+            }
+            public long debit(long requested) {
+                int amount=nativeAmount(requested);
+                if(available(amount)!=amount || !live.getAsBoolean()) return 0;
+                int before=balance.getAsInt();
+                if(before<amount || !live.getAsBoolean()) return 0;
+                long receipt=delegate.debit(amount);
+                if((long)before-balance.getAsInt()!=receipt)
+                    throw new IllegalStateException("Fluid debit receipt disagrees with measured balance");
+                return receipt;
+            }
+        };
+    }
+
     /** Exact integer store without a native simulated withdrawal method.
      * The withdrawal callback receives the observed balance and the full requested debit.
      * Insufficient balance never invokes a partial setter; the actual change is measured.
