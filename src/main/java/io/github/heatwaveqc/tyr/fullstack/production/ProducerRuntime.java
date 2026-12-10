@@ -135,6 +135,7 @@ public final class ProducerRuntime {
                 }
                 var prior=cycle.channels().get(i);
                 long carry=Objects.equals(prior.fingerprint(),j.fingerprint())?prior.ticks():0;
+                if (carry>=j.ticksPerUnit()) carry=0;
                 var work=new ProducerCycle.Work(j.fingerprint(),Math.addExact(carry,interval));
                 long budget=work.budget(j.ticksPerUnit(),Math.min(maxUnits,interval-attempts));
                 long done=0, revision=revisions[i];

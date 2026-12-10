@@ -81,7 +81,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         ticking=true;
         var captured=runtime;
         try {
-            if (captured.boundaryNext(interval)) exportProducts(authorizedTarget);
+            if (!captured.boundaryNext(interval)) return captured.tick(interval,maxUnits,environment,random);
+            exportProducts(authorizedTarget);
             if (!live() || runtime!=captured) return new ProducerRuntime.TickResult(false,0);
             var result=captured.tick(interval,maxUnits,new ProducerRuntime.Environment() {
                 public java.util.Optional<ProducerRuntime.Job> job(ProducerTopology.Channel channel) { return environment.job(channel); }

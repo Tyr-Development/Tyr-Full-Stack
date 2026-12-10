@@ -53,6 +53,12 @@ public final class PaymentExecutor {
                 if (allocation.debit()>0 && source.orElseThrow().debit(allocation.debit())!=allocation.debit())
                     return false;
             }
+            for (var allocation:plan.allocations()) {
+                long remaining=allocation.required()-allocation.debit();
+                if (remaining==0) continue;
+                var source=resolver.resolve(allocation);
+                if (source.isEmpty() || source.orElseThrow().available(remaining)!=remaining) return false;
+            }
             return eligible.getAsBoolean();
         } catch (RuntimeException failed) {
             return false;

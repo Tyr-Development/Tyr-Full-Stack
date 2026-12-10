@@ -96,6 +96,25 @@ class ProducerRuntimeTest {
         assertEquals(3,runtime.inventory().count("ns_primary"));
     }
 
+    @Test void sharedToolMutationResetsBothAndOutputExtractionDoesNot() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        var world=new World();
+        var menu=runtime.inventory().manualView(()->true,(slot,stack)->true);
+        ticks(runtime,world,100,100);
+        ticks(runtime,world,99,100);
+        menu.extractItem(topology.index("ns_primary"),1,false);
+        menu.insertItem(topology.index("core"),new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_PICKAXE),false);
+        ticks(runtime,world,1,100);
+        assertEquals(2,runtime.inventory().count("ns_primary"));
+        assertEquals(3,runtime.inventory().count("ew_primary"));
+        ticks(runtime,world,99,100);
+        menu.extractItem(topology.index("ew_primary"),1,false);
+        ticks(runtime,world,1,100);
+        assertEquals(5,runtime.inventory().count("ns_primary"));
+        assertEquals(5,runtime.inventory().count("ew_primary"));
+    }
+
     @Test void partialPaymentAbandonedRatherThanResumed() {
         var topology=ProducerTopologyTest.font();
         var runtime=new ProducerRuntime(topology,()->{});
