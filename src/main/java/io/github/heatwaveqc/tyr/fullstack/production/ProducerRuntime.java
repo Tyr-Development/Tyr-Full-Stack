@@ -21,6 +21,9 @@ public final class ProducerRuntime {
     private ProducerCycle.State cycle;
     private final boolean[] invalidated;
     private final long[] revisions;
+    private final ChannelDiagnostic[] diagnostics;
+    private Object configurationIdentity;
+    private boolean configurationSeen;
     private int elapsed, interval, nextChannel;
     private boolean busy;
 
@@ -29,6 +32,8 @@ public final class ProducerRuntime {
         this.changed=Objects.requireNonNull(changed);
         invalidated=new boolean[topology.channels().size()];
         revisions=new long[invalidated.length];
+        diagnostics=new ChannelDiagnostic[invalidated.length];
+        Arrays.fill(diagnostics,ChannelDiagnostic.unknown());
         cycle=ProducerCycle.State.initial(invalidated.length);
         attach(new ProducerInventory(topology,changed));
     }
@@ -51,6 +56,7 @@ public final class ProducerRuntime {
     private void invalidate(int i) {
         revisions[i]++;
         invalidated[i]=busy;
+        diagnostics[i]=ChannelDiagnostic.unknown();
         setWork(i,ProducerCycle.Work.idle());
     }
 
@@ -58,6 +64,47 @@ public final class ProducerRuntime {
     public void configurationChanged() {
         resetClock();
         changed.run();
+    }
+
+    /** Cheap immutable-definition identity observation. First observation after load is conservative. */
+    public void observeConfiguration(Object identity) {
+        Objects.requireNonNull(identity);
+        if (!configurationSeen || configurationIdentity!=identity) {
+            configurationSeen=true;
+            configurationIdentity=identity;
+            configurationChanged();
+        }
+    }
+
+    public enum Readiness { UNKNOWN, INVALID_CONFIGURATION, HARVEST_BLOCKED, READY }
+    public enum CycleOutcome { NOT_RUN, PRODUCED, NO_HARVEST, NO_WORK, WORK_LIMITED,
+        OUTPUT_BLOCKED, CAPACITY_INVALID, INSUFFICIENT_ENERGY, PAYMENT_FAILED, INTERRUPTED }
+
+    /** Nonpersistent, read-only boundary snapshot. Slot IDs identify the exact blocked outputs. */
+    public record ChannelDiagnostic(Readiness readiness,CycleOutcome outcome,Set<String> harvestBlockedSlots,
+                                    int producedUnits,int paidAttempts) {
+        public ChannelDiagnostic { harvestBlockedSlots=Set.copyOf(harvestBlockedSlots); }
+        static ChannelDiagnostic unknown() {
+            return new ChannelDiagnostic(Readiness.UNKNOWN,CycleOutcome.NOT_RUN,Set.of(),0,0);
+        }
+    }
+
+    public record DiagnosticSnapshot(Map<String,ChannelDiagnostic> channels,int runningChannels,int warningTicksRemaining) {
+        public DiagnosticSnapshot { channels=Map.copyOf(channels); }
+    }
+
+    /** Derived only when a consumer requests it; no per-tick status rebuild or packets. */
+    public DiagnosticSnapshot diagnosticSnapshot() {
+        var snapshot=new LinkedHashMap<String,ChannelDiagnostic>();
+        int ready=0;
+        boolean starved=false;
+        for(int i=0;i<diagnostics.length;i++) {
+            var state=diagnostics[i];
+            snapshot.put(topology.channels().get(i).id(),state);
+            if(state.readiness()==Readiness.READY) ready++;
+            if(state.readiness()==Readiness.READY && state.outcome()==CycleOutcome.INSUFFICIENT_ENERGY) starved=true;
+        }
+        return new DiagnosticSnapshot(snapshot,ready,starved?Math.max(0,(interval+1)/2-elapsed):0);
     }
 
     public record Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
@@ -127,44 +174,88 @@ public final class ProducerRuntime {
                 int i=(first+offset)%invalidated.length;
                 Channel channel=topology.channels().get(i);
                 // A mutation during a callback invalidates the rest of this machine's batch.
-                if (invalidated[i] || !environment.live() || inventory.congested(channel)) {
+                if (invalidated[i] || !environment.live()) {
                     setWork(i,ProducerCycle.Work.idle());
                     continue;
                 }
+                long revision=revisions[i];
                 var selected=environment.job(channel);
-                if (invalidated[i] || selected.isEmpty()) { setWork(i,ProducerCycle.Work.idle()); continue; }
+                if (invalidated[i] || revisions[i]!=revision) continue;
+                if (selected.isEmpty()) {
+                    diagnostics[i]=new ChannelDiagnostic(Readiness.INVALID_CONFIGURATION,CycleOutcome.NOT_RUN,Set.of(),0,0);
+                    setWork(i,ProducerCycle.Work.idle());
+                    continue;
+                }
                 Job j=selected.orElseThrow();
+                var blocked=new LinkedHashSet<String>();
+                for(var entry:j.attemptCosts().entrySet())
+                    if(!entry.getValue().yields()) blocked.add(j.outputSlots().get(entry.getKey()));
+                var readiness=blocked.size()==j.outputSlots().size()?Readiness.HARVEST_BLOCKED:Readiness.READY;
+                if (j.attemptCosts().values().stream().noneMatch(AttemptCost::attemptable)) {
+                    diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.NOT_RUN,blocked,0,0);
+                    setWork(i,ProducerCycle.Work.idle());
+                    continue;
+                }
+                if (inventory.congested(channel)) {
+                    diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.OUTPUT_BLOCKED,blocked,0,0);
+                    setWork(i,ProducerCycle.Work.idle());
+                    continue;
+                }
                 if (!capacitySupports(channel,j,interval,maxUnits)) {
-                    setWork(i,ProducerCycle.Work.idle()); continue;
+                    diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.CAPACITY_INVALID,blocked,0,0);
+                    setWork(i,ProducerCycle.Work.idle());
+                    continue;
                 }
                 var prior=cycle.channels().get(i);
                 long carry=Objects.equals(prior.fingerprint(),j.fingerprint())?prior.ticks():0;
                 if (carry>=j.ticksPerUnit()) carry=0;
                 var work=new ProducerCycle.Work(j.fingerprint(),Math.addExact(carry,interval));
+                long due=work.ticks()/j.ticksPerUnit();
                 long budget=work.budget(j.ticksPerUnit(),Math.min(maxUnits,interval-attempts));
-                long done=0, revision=revisions[i];
+                long done=0;
+                int channelProduced=0;
+                var outcomeState=budget==0 && due>0?CycleOutcome.WORK_LIMITED:CycleOutcome.NO_WORK;
                 if (budget>0) {
                     var reservoirs=List.copyOf(environment.reservoirs(channel,j));
                     var resolver=environment.resolver(channel);
                     for (;done<budget;done++) {
-                        if (invalidated[i] || revisions[i]!=revision || !environment.live()) break;
-                        var plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),
-                            outcome->fits(channel,j,outcome),random);
-                        if (plan.isEmpty()) break;
+                        if (invalidated[i] || revisions[i]!=revision || !environment.live()) {
+                            outcomeState=CycleOutcome.INTERRUPTED; break;
+                        }
+                        if(!j.recipe().outputs().stream().allMatch(outcome->fits(channel,j,outcome))) {
+                            outcomeState=CycleOutcome.OUTPUT_BLOCKED; break;
+                        }
+                        var plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),outcome->true,random);
+                        if (plan.isEmpty()) { outcomeState=CycleOutcome.INSUFFICIENT_ENERGY; break; }
                         var bound=plan.orElseThrow();
                         attempts++;
-                        if (!PaymentExecutor.payOnce(bound,resolver,
-                            ()->!invalidated[i] && revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome()))) break;
+                        var payment=PaymentExecutor.payOnceResult(bound,resolver,
+                            ()->!invalidated[i] && revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome()));
+                        if (payment!=PaymentExecutor.AttemptResult.PAID) {
+                            outcomeState=switch(payment) {
+                                case UNFUNDED -> CycleOutcome.INSUFFICIENT_ENERGY;
+                                case INTERRUPTED -> CycleOutcome.INTERRUPTED;
+                                default -> CycleOutcome.PAYMENT_FAILED;
+                            };
+                            break;
+                        }
                         if (j.attemptCosts().get(bound.outcome().item()).yields()) {
                             if (!inventory.appendPaidProduct(j.outputSlots().get(bound.outcome().item()),
-                                resolve(bound.outcome()),bound.outcome().count())) break;
+                                resolve(bound.outcome()),bound.outcome().count())) {
+                                outcomeState=CycleOutcome.OUTPUT_BLOCKED; break;
+                            }
                             completed++;
+                            channelProduced++;
                         }
-                        // A paid but unharvestable roll still spends its work and wear; never reroll.
+                        outcomeState=channelProduced>0?CycleOutcome.PRODUCED:CycleOutcome.NO_HARVEST;
                         reservoirs=afterPayment(reservoirs,bound);
                     }
                 }
-                setWork(i,revisions[i]==revision?work.settled(j.ticksPerUnit(),done):ProducerCycle.Work.idle());
+                if(!invalidated[i] && revisions[i]==revision) {
+                    if(done==budget && budget<due) outcomeState=CycleOutcome.WORK_LIMITED;
+                    diagnostics[i]=new ChannelDiagnostic(readiness,outcomeState,blocked,channelProduced,(int)done);
+                    setWork(i,work.settled(j.ticksPerUnit(),done));
+                }
             }
             return new TickResult(true,completed);
         } finally {
