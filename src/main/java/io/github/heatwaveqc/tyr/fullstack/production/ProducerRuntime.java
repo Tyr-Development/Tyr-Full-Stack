@@ -192,6 +192,10 @@ public final class ProducerRuntime {
         /** One authorized snapshot per serviced channel; resolver revalidates live sources. */
         List<Reservoir> reservoirs(Channel channel,Job job);
         PaymentExecutor.Resolver resolver(Channel channel);
+        /** Refresh only a paid source when native discovery provides a live quote ledger. */
+        default List<Reservoir> afterPayment(List<Reservoir> previous,Plan plan) {
+            return ProducerRuntime.afterPayment(previous,plan);
+        }
         default boolean live() { return true; }
         /** Optional lazy shared snapshot lifetime; never called during readiness preview. */
         default void beginBoundary() {}
@@ -330,7 +334,7 @@ public final class ProducerRuntime {
                             channelProduced++;
                         }
                         outcomeState=channelProduced>0?CycleOutcome.PRODUCED:CycleOutcome.NO_HARVEST;
-                        reservoirs=afterPayment(reservoirs,bound);
+                        reservoirs=environment.afterPayment(reservoirs,bound);
                         if(wearResult==ProducerInventory.WearResult.BROKEN) {
                             // The final paid attempt completed. Both paths must start a fresh interval.
                             resetClock();
@@ -358,7 +362,7 @@ public final class ProducerRuntime {
         }
     }
 
-    private static List<Reservoir> afterPayment(List<Reservoir> reservoirs,Plan plan) {
+    static List<Reservoir> afterPayment(List<Reservoir> reservoirs,Plan plan) {
         var next=new ArrayList<Reservoir>(reservoirs.size());
         for (var reservoir:reservoirs) {
             var amounts=new LinkedHashMap<>(reservoir.available());
