@@ -51,6 +51,66 @@ public final class ProducerInventory {
     /** Only an unsuccessful native removal, before delivering any payload, may cancel. */
     void cancelRemoval() { sealed=false; }
 
+    /** Seal before native removal. Return the payload only after confirmed source absence.
+     * A failed or throwing removal never hands out a second copy; reopen only if the
+     * original source is demonstrably still present. The native caller owns authorization.
+     */
+    Optional<CompoundTag> removeForRecovery(HolderLookup.Provider registries,BooleanSupplier remove,
+                                           BooleanSupplier sourcePresent,BooleanSupplier sourceAbsent) {
+        if(!sourcePresent.getAsBoolean()) return Optional.empty();
+        var payload=sealForRemoval(registries);
+        if(payload.isEmpty()) return Optional.empty();
+        boolean delivered=false;
+        try {
+            if(sourcePresent.getAsBoolean() && remove.getAsBoolean()
+                && sourceAbsent.getAsBoolean() && !sourcePresent.getAsBoolean()) {
+                delivered=true;
+                return payload;
+            }
+        } catch(RuntimeException uncertain) {
+            // No payload on uncertain world effects.
+        } finally {
+            // If absence is uncertain, remain sealed rather than make another delivery possible.
+            if(!delivered) {
+                try { if(sourcePresent.getAsBoolean()) cancelRemoval(); }
+                catch(RuntimeException uncertainPresence) { /* remain sealed */ }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Explicit stable-ID migration, using a validated original layout. No guessed rename or truncation. */
+    ProducerInventory migrate(ProducerTopology target,Runnable targetChanged,HolderLookup.Provider registries) {
+        if(sealed || exporting || Arrays.stream(exportPending).anyMatch(n->n>0))
+            throw new IllegalStateException("Inventory is not safe to migrate");
+        var old=save(registries).getCompound("slots");
+        var mapped=new CompoundTag();
+        for(var slot:target.slots()) {
+            if(old.contains(slot.id(),Tag.TAG_COMPOUND)) {
+                var entry=old.getCompound(slot.id());
+                if(!slot.role().name().equals(entry.getString("role")))
+                    throw new IllegalArgumentException("Slot role changed: "+slot.id());
+                if(entry.contains("fluid") && slot.fluid()==null)
+                    throw new IllegalArgumentException("Occupied fluid port removed: "+slot.id());
+                mapped.put(slot.id(),entry.copy());
+            } else {
+                var entry=new CompoundTag();
+                entry.putString("role",slot.role().name());
+                entry.putLong("count",0);
+                mapped.put(slot.id(),entry);
+            }
+        }
+        for(String id:old.getAllKeys()) {
+            var entry=old.getCompound(id);
+            if(!mapped.contains(id) && (entry.getLong("count")!=0 || entry.contains("fluid") || entry.contains("export_pending")))
+                throw new IllegalArgumentException("Occupied slot removed: "+id);
+        }
+        var snapshot=new CompoundTag();
+        snapshot.putInt("schema",2);
+        snapshot.put("slots",mapped);
+        return restore(target,targetChanged,registries,snapshot);
+    }
+
     public ProducerInventory(ProducerTopology topology, Runnable changed) {
         this.topology = Objects.requireNonNull(topology);
         this.changed = Objects.requireNonNull(changed);
@@ -137,7 +197,7 @@ public final class ProducerInventory {
         private Slot spec(int slot) { return topology.slots().get(slot); }
         private boolean visible(int slot) {
             return valid(slot) && !sealed && !exporting && exportPending[slot] == 0 && authorized.getAsBoolean()
-                && (manual || spec(slot).insert().contains(face) || spec(slot).extract().contains(face));
+                && !sealed && !exporting && exportPending[slot] == 0 && (manual || spec(slot).insert().contains(face) || spec(slot).extract().contains(face));
         }
 
         @Override public int getSlots() { return contents.size(); }
@@ -185,7 +245,8 @@ public final class ProducerInventory {
         @Override public boolean isItemValid(int slot, ItemStack stack) {
             return visible(slot) && !stack.isEmpty() && fluids.get(slot).isEmpty()
                 && spec(slot).role() != Role.PRODUCT && (manual || spec(slot).insert().contains(face))
-                && accepts.test(spec(slot), stack.copy());
+                && accepts.test(spec(slot), stack.copy())
+                && !sealed && !exporting && fluids.get(slot).isEmpty();
         }
     }
 
@@ -226,7 +287,7 @@ public final class ProducerInventory {
         private Slot slot(int tank) { return topology.slots().get(tanks.get(tank)); }
         private boolean permitted(int tank, boolean fill) {
             return valid(tank) && !sealed && !exporting && authorized.getAsBoolean()
-                && (manual || (fill ? slot(tank).fluid().fill() : slot(tank).fluid().drain()).contains(face));
+                && !sealed && !exporting && (manual || (fill ? slot(tank).fluid().fill() : slot(tank).fluid().drain()).contains(face));
         }
         @Override public int getTanks() { return tanks.size(); }
         @Override public FluidStack getFluidInTank(int tank) {
@@ -237,7 +298,8 @@ public final class ProducerInventory {
         }
         @Override public boolean isFluidValid(int tank, FluidStack stack) {
             return permitted(tank,true) && !stack.isEmpty() && contents.get(tanks.get(tank)).count()==0
-                && accepts.test(slot(tank),stack.copy());
+                && accepts.test(slot(tank),stack.copy())
+                && !sealed && !exporting && contents.get(tanks.get(tank)).count()==0;
         }
         @Override public int fill(FluidStack resource, FluidAction action) {
             if (resource.isEmpty()) return 0;

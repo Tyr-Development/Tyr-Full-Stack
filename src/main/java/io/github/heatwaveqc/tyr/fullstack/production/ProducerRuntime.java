@@ -438,9 +438,24 @@ public final class ProducerRuntime {
         return runtime;
     }
 
+    /** Explicit migration from a validated previous topology; all accrued work is discarded. */
+    ProducerRuntime migrate(ProducerTopology target,Runnable targetChanged,HolderLookup.Provider registries) {
+        if(hasUnsettledState()) throw new IllegalStateException("Producer is not safe to migrate");
+        var replacement=new ProducerRuntime(target,targetChanged);
+        replacement.attach(inventory.migrate(target,targetChanged,registries));
+        return replacement;
+    }
+
     /** Load the block's exact payload or preserve it verbatim for explicit recovery. */
     record BlockLoad(ProducerRuntime runtime,CompoundTag quarantine) {
         boolean quarantined() { return quarantine!=null; }
+        /** Explicit recovery requires a known original layout, not an inferred slot mapping. */
+        BlockLoad recover(ProducerTopology original,ProducerTopology target,Runnable changed,HolderLookup.Provider registries) {
+            if(!quarantined()) throw new IllegalStateException("No quarantined data");
+            var loaded=loadBlock(original,()->{},registries,quarantine);
+            if(loaded.quarantined()) throw new IllegalArgumentException("Original layout does not validate payload");
+            return new BlockLoad(loaded.runtime().migrate(target,changed,registries),null);
+        }
         void write(CompoundTag destination,HolderLookup.Provider registries) {
             if (quarantined()) {
                 for(String key:quarantine.getAllKeys())

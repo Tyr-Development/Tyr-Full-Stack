@@ -43,19 +43,50 @@ public abstract class ProducerBlockEntity extends BlockEntity {
     protected final boolean hasUnsettledState() { return ticking || quarantined() || runtime.hasUnsettledState(); }
     protected final boolean quarantined() { return blockLoad!=null && blockLoad.quarantined(); }
 
-    /** Future native break handler: verify permission, seal, remove block, then deliver exact payload.
-     * If removal fails before delivery, cancel. No public break/drop registration yet.
+    /** Native, authorized recovery removal, not a player-facing break/drop registration.
+     * A successful caller receives one compact payload only after the original block is gone.
+     * Construction appearance and eventual block-item/drop delivery remain content wiring.
      */
-    protected final java.util.Optional<CompoundTag> beginRemoval(HolderLookup.Provider registries,BooleanSupplier authorized) {
+    protected final java.util.Optional<CompoundTag> removeForRecovery(BooleanSupplier authorized) {
         if(!live() || hasUnsettledState() || !authorized.getAsBoolean() || !live() || hasUnsettledState())
             return java.util.Optional.empty();
-        return runtime.inventory().sealForRemoval(registries);
+        var current=getLevel();
+        var pos=getBlockPos();
+        var state=current.getBlockState(pos);
+        var captured=runtime;
+        BooleanSupplier present=()->current==getLevel() && current.hasChunkAt(pos)
+            && current.getBlockEntity(pos)==this && current.getBlockState(pos)==state && !isRemoved();
+        BooleanSupplier absent=()->current.hasChunkAt(pos) && current.getBlockEntity(pos)!=this
+            && current.getBlockState(pos).getBlock()!=state.getBlock() && isRemoved();
+        return captured.inventory().removeForRecovery(current.registryAccess(),
+            ()->present.getAsBoolean() && runtime==captured && authorized.getAsBoolean()
+                && present.getAsBoolean() && current.removeBlock(pos,false),present,absent);
     }
-    protected final void cancelRemoval() { runtime.inventory().cancelRemoval(); }
-    protected final boolean live() {
+
+    /** Explicit admin/owner recovery of quarantined data using the known original layout.
+     * No automatic inference from corrupt snapshots. A failed recovery leaves raw NBT untouched.
+     */
+    protected final boolean recoverLayout(ProducerTopology original,BooleanSupplier authorized) {
+        if(!quarantined() || ticking || runtime.busy() || !attachedOnServer() || !authorized.getAsBoolean()
+            || !attachedOnServer() || !quarantined()) return false;
+        try {
+            var recovered=blockLoad.recover(original,topology,this::setChanged,getLevel().registryAccess());
+            runtime=recovered.runtime();
+            blockLoad=recovered;
+            setChanged();
+            return true;
+        } catch(RuntimeException incompatible) {
+            return false;
+        }
+    }
+
+    private boolean attachedOnServer() {
         Level current=getLevel();
-        return !quarantined() && !runtime.inventory().sealedForRemoval() && current!=null && !current.isClientSide && !isRemoved()
+        return current!=null && !current.isClientSide && !isRemoved()
             && current.hasChunkAt(getBlockPos()) && current.getBlockEntity(getBlockPos())==this;
+    }
+    protected final boolean live() {
+        return !quarantined() && !runtime.inventory().sealedForRemoval() && attachedOnServer();
     }
 
     protected final IItemHandler itemCapability(Direction side, BooleanSupplier access, BiPredicate<Slot,ItemStack> accepts) {
