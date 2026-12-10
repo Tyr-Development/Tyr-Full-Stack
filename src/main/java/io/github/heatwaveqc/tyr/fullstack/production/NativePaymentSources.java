@@ -53,6 +53,35 @@ public final class NativePaymentSources {
         };
     }
 
+    /** Exact integer store without a native simulated withdrawal method.
+     * The withdrawal callback receives the observed balance and the full requested debit.
+     * Insufficient balance never invokes a partial setter; the actual change is measured.
+     */
+    static Source measuredInteger(java.util.function.IntSupplier balance,
+            java.util.function.BiConsumer<Integer,Integer> withdraw,BooleanSupplier live) {
+        Objects.requireNonNull(balance); Objects.requireNonNull(withdraw); Objects.requireNonNull(live);
+        return new Source() {
+            public long available(long requested) {
+                int n=nativeAmount(requested);
+                if(!live.getAsBoolean()) return 0;
+                int before=balance.getAsInt();
+                if(before<0) throw new IllegalStateException("Negative native balance");
+                return live.getAsBoolean()?Math.min(n,before):0;
+            }
+            public long debit(long requested) {
+                int n=nativeAmount(requested);
+                if(!live.getAsBoolean()) return 0;
+                int before=balance.getAsInt();
+                if(before<0) throw new IllegalStateException("Negative native balance");
+                if(before<n || !live.getAsBoolean()) return 0;
+                withdraw.accept(before,n);
+                int after=balance.getAsInt();
+                if(after<0 || after>before) throw new IllegalStateException("Invalid native balance after debit");
+                return checked(before-after,n);
+            }
+        };
+    }
+
     private static int nativeAmount(long requested) {
         if (requested <= 0 || requested > Integer.MAX_VALUE)
             throw new IllegalArgumentException("Unsupported native debit amount");
