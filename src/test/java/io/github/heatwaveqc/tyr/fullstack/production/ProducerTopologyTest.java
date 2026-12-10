@@ -24,10 +24,12 @@ class ProducerTopologyTest {
         assertEquals(11, font.slots().size());
         assertEquals(2, font.channels().size());
         assertEquals(Face.UP, font.exportFace());
+        assertFalse(font.physicalWearFallback());
+        assertTrue(font.scaleProductCapacity());
         for (var slot : font.slots()) {
             assertTrue(slot.insert().isEmpty());
             assertEquals(slot.role() == Role.PRODUCT, slot.extract().contains(Face.UNSIDED));
-            if (slot.role() == Role.PRODUCT) assertEquals(2048, slot.capacity());
+            if (slot.role() == Role.PRODUCT) assertEquals(10000, slot.capacity());
         }
         assertEquals("core", font.channels().getFirst().tool());
         assertEquals("core", font.channels().getLast().tool());

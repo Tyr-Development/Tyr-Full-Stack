@@ -139,6 +139,37 @@ public final class ProducerInventory {
         return buffer.count()==0?ItemStack.EMPTY:buffer.identity().stack(1);
     }
 
+    /** Initial native fallback scope: ordinary vanilla damage-component tools.
+     * Mod-specific damage behavior requires a verified adapter before enabling physical wear.
+     */
+    boolean supportsPhysicalWear(String id) {
+        if(!topology.physicalWearFallback() || id==null) return false;
+        var slot=topology.slots().get(topology.index(id));
+        var stack=itemIdentity(id);
+        return !sealed && !exporting && slot.role()==Role.TOOL && count(id)==1 && stack.isDamageableItem()
+            && stack.getDamageValue()<stack.getMaxDamage()
+            && net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals("minecraft");
+    }
+
+    enum WearResult { APPLIED, BROKEN, REJECTED }
+
+    /** Already-rolled damage; no fake player or second Unbreaking roll. No callback until
+     * the runtime has committed the local paid attempt. Only ordinary damage changes here.
+     */
+    WearResult applyPhysicalWear(String id,int damage) {
+        if(damage==0) return WearResult.APPLIED;
+        if(damage<0 || damage>64 || !supportsPhysicalWear(id)) return WearResult.REJECTED;
+        int index=topology.index(id);
+        var stack=itemIdentity(id);
+        if(damage>=stack.getMaxDamage()-stack.getDamageValue()) {
+            contents.set(index,BulkOutput.empty());
+            return WearResult.BROKEN;
+        }
+        stack.setDamageValue(stack.getDamageValue()+damage);
+        contents.set(index,new BulkOutput<>(new Identity(stack),stack.getMaxStackSize(),1));
+        return WearResult.APPLIED;
+    }
+
     public boolean congested(Channel channel) {
         return channel.outputs().stream().anyMatch(id -> exportPending[topology.index(id)] > 0 || contents.get(topology.index(id)).congested());
     }

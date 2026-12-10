@@ -9,13 +9,25 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 public record ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes) {
     public static final ProducerDefinitions EMPTY=new ProducerDefinitions(Map.of(),new ProducerRecipeCatalog(List.of()));
     public ProducerDefinitions {
-        topologies=Map.copyOf(topologies);
         Objects.requireNonNull(recipes);
+        var layouts=new HashMap<>(topologies);
+        var minimums=new HashMap<ResourceLocation,Map<String,Integer>>();
         for (var recipe:recipes.definitions()) {
-            var topology=topologies.get(recipe.topology());
+            var topology=layouts.get(recipe.topology());
             if (topology==null || topology.channels().stream().noneMatch(c->compatible(topology,c,recipe)))
                 throw new IllegalArgumentException("No compatible channel for "+recipe.id());
+            if(topology.scaleProductCapacity()) {
+                var required=minimums.computeIfAbsent(recipe.topology(),id->new HashMap<>());
+                for(var channel:topology.channels()) if(compatible(topology,channel,recipe)) {
+                    var outputSlots=recipe.outputSlots(channel);
+                    for(var outcome:recipe.production().outputs())
+                        required.merge(outputSlots.get(outcome.item()),
+                            ProducerCycle.MAX_INTERVAL*outcome.count()+99,Math::max);
+                }
+            }
         }
+        minimums.forEach((id,required)->layouts.computeIfPresent(id,(key,layout)->layout.withProductMinimums(required)));
+        topologies=Map.copyOf(layouts);
     }
     private static boolean compatible(ProducerTopology topology,Channel channel,ProducerRecipeDefinition recipe) {
         if (channel.sockets().size()!=recipe.sockets().size() || channel.outputs().size()<recipe.production().outputs().size())

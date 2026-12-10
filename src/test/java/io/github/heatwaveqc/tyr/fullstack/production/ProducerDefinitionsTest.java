@@ -104,4 +104,14 @@ class ProducerDefinitionsTest {
         assertNotEquals(first.fingerprint(),ProducerJobFactory.bind(next,FONT,layout,channel,inv,changed,quote,Map.of(),access()).orElseThrow().fingerprint());
         assertTrue(ProducerJobFactory.bind(next,FONT,layout,channel,inv,def,quote,Map.of(),access()).isEmpty());
     }
+    @Test void buffersScaleToConfiguredMaximumOutputCount() {
+        var layout=FontRegistration.bundledTopology();
+        var large=recipe(RECIPE.replace("\"weight\":1","\"weight\":1,\"count\":64"));
+        var definitions=new ProducerDefinitions(Map.of(FONT,layout),new ProducerRecipeCatalog(List.of(large)));
+        var sized=definitions.topologies().get(FONT);
+        assertEquals(384099,sized.slots().get(sized.index("ns_primary")).capacity());
+        assertEquals(384099,sized.slots().get(sized.index("ew_primary")).capacity());
+        assertEquals(10000,sized.slots().get(sized.index("ns_secondary")).capacity());
+        assertFalse(sized.physicalWearFallback());
+    }
 }

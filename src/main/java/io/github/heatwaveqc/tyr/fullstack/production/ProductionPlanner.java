@@ -41,16 +41,20 @@ public final class ProductionPlanner {
         }
     }
 
-    /** Bound outcome and independent rolls. Persist this intent across retries, never reroll it. */
-    public record Plan(int optionIndex, Outcome outcome, List<Allocation> allocations) {
+    /** Bound outcome and independent rolls for a synchronous attempt; never reroll it. */
+    public record Plan(int optionIndex, Outcome outcome, List<Allocation> allocations,int physicalDamage) {
+        public Plan(int optionIndex,Outcome outcome,List<Allocation> allocations) {
+            this(optionIndex,outcome,allocations,0);
+        }
         public Plan {
+            if(physicalDamage<0 || physicalDamage>64) throw new IllegalArgumentException("Invalid physical wear");
             if (optionIndex < 0) throw new IllegalArgumentException("Invalid payment option");
             Objects.requireNonNull(outcome);
             allocations = List.copyOf(allocations);
-            Set<ResourceKey> unique = new HashSet<>();
+            var unique = new LinkedHashMap<String,Set<ResourceKey>>();
             for (Allocation allocation : allocations)
-                if (!unique.add(allocation.resource()))
-                    throw new IllegalArgumentException("Duplicate resource allocation");
+                if (!unique.computeIfAbsent(allocation.reservoirId(),id->new HashSet<>()).add(allocation.resource()))
+                    throw new IllegalArgumentException("Duplicate backing resource allocation");
         }
     }
 
@@ -99,16 +103,23 @@ public final class ProductionPlanner {
 
     public static Optional<Plan> planAttempts(ProductionRecipe recipe,List<Reservoir> reservoirs,
                                       Map<String,AttemptCost> attempts,Predicate<Outcome> outputFits,RandomGenerator random) {
+        return planAttempts(recipe,reservoirs,attempts,outputFits,random,false);
+    }
+
+    public static Optional<Plan> planAttempts(ProductionRecipe recipe,List<Reservoir> reservoirs,
+            Map<String,AttemptCost> attempts,Predicate<Outcome> outputFits,RandomGenerator random,boolean physicalFallback) {
         Objects.requireNonNull(recipe);
         Objects.requireNonNull(outputFits);
         Objects.requireNonNull(random);
         if (!attempts.keySet().equals(recipe.outputs().stream().map(Outcome::item)
                 .collect(java.util.stream.Collectors.toSet())))
             throw new IllegalArgumentException("Missing outcome attempt costs");
+        if(!physicalFallback && attempts.values().stream().anyMatch(a->a.wear().damagePoints()>0 && a.wear().costPerPoint().isEmpty()))
+            return Optional.empty();
         var sorted=ordered(reservoirs);
         var costs=new LinkedHashMap<ResourceKey,Long>();
         for(var attempt:attempts.values())
-            maximumCosts(attempt.operatingCosts(),attempt.wear()).forEach((key,value)->costs.merge(key,value,Math::max));
+            maximumCosts(attempt.operatingCosts(),physicalFallback?VirtualWear.NONE:attempt.wear()).forEach((key,value)->costs.merge(key,value,Math::max));
         if (!recipe.outputs().stream().allMatch(outputFits)) return Optional.empty();
 
         for (int i = 0; i < recipe.paymentOptions().size(); i++) {
@@ -119,10 +130,10 @@ public final class ProductionPlanner {
             Outcome outcome = chooseOutcome(recipe.outputs(), random);
             var attempt=attempts.get(outcome.item());
             // Preflight all possible costs before random selection; pay only the selected attempt.
-            needs=needs(recipe.paymentOptions().get(i),maximumCosts(attempt.operatingCosts(),attempt.wear()));
+            needs=needs(recipe.paymentOptions().get(i),maximumCosts(attempt.operatingCosts(),physicalFallback?VirtualWear.NONE:attempt.wear()));
             selected=select(needs,sorted);
             var actualOperating = new LinkedHashMap<>(attempt.operatingCosts());
-            attempt.wear().rollCosts(random).forEach((key, value) -> actualOperating.merge(key, value, Math::addExact));
+            if(!physicalFallback) attempt.wear().rollCosts(random).forEach((key, value) -> actualOperating.merge(key, value, Math::addExact));
             var allocations = new ArrayList<Allocation>();
             for (int j = 0; j < needs.size(); j++) {
                 Need need = needs.get(j);
@@ -131,15 +142,44 @@ public final class ProductionPlanner {
                 long debit = Math.addExact(actualOperating.getOrDefault(need.resource(), 0L), consume ? need.baseAmount() : 0);
                 allocations.add(new Allocation(selected.get(j).id(), need.resource(), need.total(), debit));
             }
-            return Optional.of(new Plan(i, outcome, allocations));
+            int damage=physicalFallback?attempt.wear().rollDamage(random):0;
+            if(damage>0) damage=coverWear(allocations,sorted,attempt.wear().costPerPoint(),damage);
+            return Optional.of(new Plan(i, outcome, allocations,damage));
         }
         return Optional.empty();
+    }
+
+    /** Repair rates are alternatives. Reserve mandatory presence first; buy whole wear points
+     * from nearest eligible sources, without combining fractional remainders.
+     * Unfunded points become physical damage, never a second random roll.
+     */
+    private static int coverWear(List<Allocation> allocations,List<Reservoir> sorted,Map<ResourceKey,Long> rates,int damage) {
+        var keys=rates.keySet().stream().sorted(Comparator.comparing(ResourceKey::id)).toList();
+        for(var source:sorted) for(var key:keys) {
+            int existing=-1;
+            for(int i=0;i<allocations.size();i++)
+                if(allocations.get(i).resource().equals(key) && allocations.get(i).reservoirId().equals(source.id())) { existing=i; break; }
+            var prior=existing<0?null:allocations.get(existing);
+            long reserved=prior==null?0:prior.required();
+            long available=source.available().getOrDefault(key,0L);
+            long rate=rates.get(key);
+            int points=(int)Math.min(damage,Math.max(0,available-reserved)/rate);
+            if(points==0) continue;
+            long repair=Math.multiplyExact(rate,points);
+            var combined=new Allocation(source.id(),key,Math.addExact(reserved,repair),
+                Math.addExact(prior==null?0:prior.debit(),repair));
+            if(existing<0) allocations.add(combined); else allocations.set(existing,combined);
+            damage-=points;
+            if(damage==0) return 0;
+        }
+        return damage;
     }
 
     /** Exact same deterministic funding/output preflight as plan(), without drawing randomness. */
     public static boolean canPlan(ProductionRecipe recipe, List<Reservoir> reservoirs,
                                   Map<ResourceKey,Long> operatingCosts, VirtualWear wear,
                                   Predicate<Outcome> outputFits) {
+        if(wear.damagePoints()>0 && wear.costPerPoint().isEmpty()) return false;
         var sorted=ordered(reservoirs);
         var costs=maximumCosts(Map.copyOf(operatingCosts),wear);
         if (!recipe.outputs().stream().allMatch(outputFits)) return false;

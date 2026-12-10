@@ -263,7 +263,7 @@ public final class ProducerRuntime {
                     setWork(i,ProducerCycle.Work.idle());
                     continue;
                 }
-                if (!capacitySupports(channel,j,interval,maxUnits)) {
+                if (!capacitySupports(channel,j)) {
                     diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.CAPACITY_INVALID,blocked,0,0);
                     setWork(i,ProducerCycle.Work.idle());
                     continue;
@@ -271,9 +271,14 @@ public final class ProducerRuntime {
                 var prior=cycle.channels().get(i);
                 long carry=Objects.equals(prior.fingerprint(),j.fingerprint())?prior.ticks():0;
                 if (carry>=j.ticksPerUnit()) carry=0;
-                var work=new ProducerCycle.Work(j.fingerprint(),Math.addExact(carry,interval));
+                if(carry>Long.MAX_VALUE-interval) {
+                    diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.CAPACITY_INVALID,blocked,0,0);
+                    setWork(i,ProducerCycle.Work.idle());
+                    continue;
+                }
+                var work=new ProducerCycle.Work(j.fingerprint(),carry+interval);
                 long due=work.ticks()/j.ticksPerUnit();
-                long budget=work.budget(j.ticksPerUnit(),Math.min(maxUnits,interval-attempts));
+                long budget=work.budget(j.ticksPerUnit(),Math.min(maxUnits,interval)-attempts);
                 long done=0;
                 int channelProduced=0;
                 var outcomeState=budget==0 && due>0?CycleOutcome.WORK_LIMITED:CycleOutcome.NO_WORK;
@@ -287,7 +292,13 @@ public final class ProducerRuntime {
                         if(!j.recipe().outputs().stream().allMatch(outcome->fits(channel,j,outcome))) {
                             outcomeState=CycleOutcome.OUTPUT_BLOCKED; break;
                         }
-                        var plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),outcome->true,random);
+                        boolean physical=inventory.supportsPhysicalWear(channel.tool());
+                        Optional<Plan> plan;
+                        try {
+                            plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),outcome->true,random,physical);
+                        } catch(ArithmeticException invalidPrice) {
+                            outcomeState=CycleOutcome.CAPACITY_INVALID; break;
+                        }
                         if (plan.isEmpty()) { outcomeState=CycleOutcome.INSUFFICIENT_ENERGY; break; }
                         var bound=plan.orElseThrow();
                         attempts++;
@@ -301,9 +312,14 @@ public final class ProducerRuntime {
                             };
                             break;
                         }
+                        var wearResult=inventory.applyPhysicalWear(channel.tool(),bound.physicalDamage());
+                        if(wearResult==ProducerInventory.WearResult.REJECTED) {
+                            outcomeState=CycleOutcome.PAYMENT_FAILED; break;
+                        }
                         if (j.attemptCosts().get(bound.outcome().item()).yields()) {
-                            if (!inventory.appendPaidProduct(j.outputSlots().get(bound.outcome().item()),
+                            if (!inventory.appendForSettlement(j.outputSlots().get(bound.outcome().item()),
                                 resolve(bound.outcome()),bound.outcome().count())) {
+                                if(wearResult==ProducerInventory.WearResult.BROKEN) resetClock();
                                 outcomeState=CycleOutcome.OUTPUT_BLOCKED; break;
                             }
                             completed++;
@@ -311,6 +327,11 @@ public final class ProducerRuntime {
                         }
                         outcomeState=channelProduced>0?CycleOutcome.PRODUCED:CycleOutcome.NO_HARVEST;
                         reservoirs=afterPayment(reservoirs,bound);
+                        if(wearResult==ProducerInventory.WearResult.BROKEN) {
+                            // The final paid attempt completed. Both paths must start a fresh interval.
+                            resetClock();
+                            break;
+                        }
                     }
                 }
                 if(!invalidated[i] && revisions[i]==revision) {
@@ -357,8 +378,7 @@ public final class ProducerRuntime {
             && inventory.canAppendProduct(slot,stack,outcome.count());
     }
 
-    private boolean capacitySupports(Channel channel,Job job,int interval,int maxUnits) {
-        long units=Math.min(interval,Math.min(maxUnits,1L+(interval-1L)/job.ticksPerUnit()));
+    private boolean capacitySupports(Channel channel,Job job) {
         for (Outcome outcome:job.recipe().outputs()) {
             String id=job.outputSlots().get(outcome.item());
             if (!job.attemptCosts().get(outcome.item()).yields()) {
@@ -367,8 +387,7 @@ public final class ProducerRuntime {
             }
             var stack=resolve(outcome);
             if (!channel.outputs().contains(id) || stack.isEmpty()
-                || !BulkOutput.supportsCycle(topology.slots().get(topology.index(id)).capacity(),
-                    stack.getMaxStackSize(),units*outcome.count())) return false;
+                || topology.slots().get(topology.index(id)).capacity()<outcome.count()) return false;
         }
         return true;
     }

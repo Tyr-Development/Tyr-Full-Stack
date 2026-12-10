@@ -97,7 +97,11 @@ public final class FontRegistration {
                 var quote=NativeMiningQuote.attempt(tool,baseline,target,target.getDestroySpeed(server,getBlockPos()),
                     server.registryAccess(),wearCosts);
                 if(quote.isEmpty()) return Optional.empty();
-                quotes.put(outcome.item(),quote.orElseThrow());
+                var work=quote.orElseThrow();
+                // A missing shared repair rate is not free maintenance. Physical fallback is optional.
+                if(work.wear().damagePoints()>0 && work.wear().costPerPoint().isEmpty()
+                    && !inventory().supportsPhysicalWear(channel.tool())) return Optional.empty();
+                quotes.put(outcome.item(),work);
             }
             return ProducerJobFactory.bindMatched(ID,topology(),channel,inventory(),definition,quotes,
                 operatingCosts,server.registryAccess());

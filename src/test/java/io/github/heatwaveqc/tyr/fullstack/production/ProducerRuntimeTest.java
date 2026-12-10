@@ -352,4 +352,92 @@ class ProducerRuntimeTest {
         ticks(recovered.runtime(),new World(),1,100);
         assertEquals(6,recovered.runtime().inventory().count("ns_primary"));
     }
+    @Test void physicalWearUsesSharedToolAndFinalPaidAttemptBeforeBreak() {
+        var base=ProducerTopologyTest.font();
+        var topology=new ProducerTopology(base.slots(),base.channels(),base.exportFace(),base.baselineTools(),true,true);
+        var runtime=new ProducerRuntime(topology,()->{});
+        var tool=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL);
+        tool.setDamageValue(tool.getMaxDamage()-2);
+        var menu=runtime.inventory().manualView(()->true,(s,item)->true);
+        assertTrue(menu.insertItem(topology.index("core"),tool,false).isEmpty());
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                jobs++;
+                if(runtime.inventory().itemIdentity("core").isEmpty()) return Optional.empty();
+                return Optional.of(new ProducerRuntime.Job("wear",30,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),Map.of(),new VirtualWear(1,0,Map.of())));
+            }
+        };
+        ticks(runtime,world,30,30);
+        assertEquals(2,runtime.inventory().count("ns_primary")+runtime.inventory().count("ew_primary"));
+        assertTrue(runtime.inventory().itemIdentity("core").isEmpty());
+        assertFalse(runtime.clockRunning());
+        assertEquals(0,runtime.cycle().elapsed());
+        assertEquals(0,world.debits);
+        ticks(runtime,world,100,30);
+        assertEquals(2,runtime.inventory().count("ns_primary")+runtime.inventory().count("ew_primary"));
+    }
+
+    @Test void ordinaryPhysicalDamageDoesNotResetTheClockOrEraseFractionalCarry() {
+        var base=ProducerTopologyTest.font();
+        var topology=new ProducerTopology(base.slots(),base.channels(),base.exportFace(),base.baselineTools(),true,true);
+        var runtime=new ProducerRuntime(topology,()->{});
+        var tool=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL);
+        runtime.inventory().manualView(()->true,(s,item)->true).insertItem(topology.index("core"),tool,false);
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                jobs++;
+                return Optional.of(new ProducerRuntime.Job("wear",30,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),Map.of(),new VirtualWear(1,0,Map.of())));
+            }
+        };
+        ticks(runtime,world,100,100);
+        assertEquals(6,runtime.inventory().itemIdentity("core").getDamageValue());
+        assertEquals(10,runtime.cycle().channels().getFirst().ticks());
+        ticks(runtime,world,200,100);
+        assertEquals(20,runtime.inventory().itemIdentity("core").getDamageValue());
+        assertEquals(10,runtime.inventory().count("ns_primary"));
+        assertEquals(10,runtime.inventory().count("ew_primary"));
+        assertEquals(8,world.jobs);
+    }
+
+    @Test void extremeCycleRunsSafeSubsetInFiniteFixedBuffer() {
+        var base=ProducerTopologyTest.font();
+        var slots=base.slots().stream().map(s->s.role()==Role.PRODUCT
+            ?new Slot(s.id(),s.role(),64,s.insert(),s.extract(),s.fluid()):s).toList();
+        var topology=new ProducerTopology(slots,base.channels(),base.exportFace());
+        var runtime=new ProducerRuntime(topology,()->{});
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                jobs++;
+                return Optional.of(new ProducerRuntime.Job("fast",1,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),Map.of(),VirtualWear.NONE));
+            }
+        };
+        var rng=new Random(9);
+        for(int n=0;n<6000;n++) runtime.tick(6000,6000,world,rng);
+        assertEquals(64,runtime.inventory().count("ns_primary"));
+        assertEquals(64,runtime.inventory().count("ew_primary"));
+        assertEquals(0,runtime.cycle().channels().getFirst().ticks());
+        assertEquals(0,world.debits);
+    }
+    @Test void failedHarvestBurnsPhysicalWearWithoutProducing() {
+        var base=ProducerTopologyTest.font();
+        var topology=new ProducerTopology(base.slots(),base.channels(),base.exportFace(),base.baselineTools(),true,true);
+        var runtime=new ProducerRuntime(topology,()->{});
+        runtime.inventory().manualView(()->true,(s,item)->true).insertItem(topology.index("core"),
+            new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL),false);
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                jobs++;
+                return Optional.of(new ProducerRuntime.Job("failed",30,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),
+                    Map.of(COBBLE.item(),new AttemptCost(false,Map.of(),new VirtualWear(1,0,Map.of())))));
+            }
+        };
+        ticks(runtime,world,30,30);
+        assertEquals(2,runtime.inventory().itemIdentity("core").getDamageValue());
+        assertEquals(0,runtime.inventory().count("ns_primary")+runtime.inventory().count("ew_primary"));
+        assertEquals(0,world.debits);
+    }
 }
