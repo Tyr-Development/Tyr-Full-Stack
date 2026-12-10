@@ -57,11 +57,22 @@ public final class NativePaymentSources {
      * delta as well as the native drain receipt; never call execute for a known short quote.
      */
     static Source localFluid(IFluidHandler handler,FluidStack fluid,BooleanSupplier live) {
+        return stationaryFluid(handler,fluid,0,1,live);
+    }
+
+    /** A single unambiguous fluid compartment on an authorized finite backing. */
+    static Source stationaryFluid(IFluidHandler handler,FluidStack fluid,int tank,int tanks,BooleanSupplier live) {
+        if(tanks<1 || tanks>64 || tank<0 || tank>=tanks) throw new IllegalArgumentException("Invalid fluid compartment");
         var identity=fluid.copyWithAmount(1);
         var delegate=fluid(handler,identity,live);
         java.util.function.IntSupplier balance=()->{
-            if(handler.getTanks()!=1) throw new IllegalStateException("Local tank shape changed");
-            var held=handler.getFluidInTank(0);
+            if(handler.getTanks()!=tanks) throw new IllegalStateException("Local tank shape changed");
+            for(int i=0;i<tanks;i++) if(i!=tank) {
+                var other=handler.getFluidInTank(i);
+                if(!other.isEmpty() && other.getFluid()==identity.getFluid())
+                    throw new IllegalStateException("Ambiguous fluid compartments");
+            }
+            var held=handler.getFluidInTank(tank);
             if(held.isEmpty()) return 0;
             if(!FluidStack.isSameFluidSameComponents(identity,held))
                 throw new IllegalStateException("Local tank fluid identity changed");

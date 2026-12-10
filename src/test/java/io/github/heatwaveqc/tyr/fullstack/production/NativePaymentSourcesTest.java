@@ -136,4 +136,67 @@ class NativePaymentSourcesTest {
         assertEquals("fluid:evilcraft:blood",StationaryFluidProvider.BLOOD.id());
         assertNotEquals(StationaryFluidProvider.VITAE,StationaryFluidProvider.BLOOD);
     }
+
+    @Test void genericWhitelistAcceptsExactFluidRegardlessOfTankBrand() {
+        var tank=new FluidTank(1000);
+        tank.fill(new FluidStack(Fluids.WATER,500),FluidAction.EXECUTE);
+        var quotes=StationaryFluidProvider.quotes(tank,StationaryFluidProvider.DEFAULT_FLUIDS);
+        assertEquals(1,quotes.size());
+        assertEquals(StationaryFluidProvider.WATER,quotes.getFirst().resource());
+        assertEquals(500,quotes.getFirst().fluid().getAmount());
+        assertTrue(StationaryFluidProvider.quotes(tank,java.util.Set.of(StationaryFluidProvider.LAVA)).isEmpty());
+        assertEquals("fluid:astralsorcery:liquid_starlight",StationaryFluidProvider.STARLIGHT.id());
+        assertEquals("fluid:extrabotany:fluidedmana",StationaryFluidProvider.LIQUID_MANA.id());
+        assertNotEquals(StationaryMagicProvider.MANA,StationaryFluidProvider.LIQUID_MANA);
+    }
+
+    private static final class TwoTanks implements net.neoforged.neoforge.fluids.capability.IFluidHandler {
+        final FluidTank[] tanks={new FluidTank(1000),new FluidTank(1000)};
+        public int getTanks() { return tanks.length; }
+        public FluidStack getFluidInTank(int tank) { return tanks[tank].getFluid(); }
+        public int getTankCapacity(int tank) { return tanks[tank].getCapacity(); }
+        public boolean isFluidValid(int tank,FluidStack stack) { return tanks[tank].isFluidValid(stack); }
+        public int fill(FluidStack stack,FluidAction action) {
+            for(var tank:tanks) {
+                int filled=tank.fill(stack,action);
+                if(filled>0) return filled;
+            }
+            return 0;
+        }
+        public FluidStack drain(FluidStack stack,FluidAction action) {
+            for(var tank:tanks) {
+                var drained=tank.drain(stack,action);
+                if(!drained.isEmpty()) return drained;
+            }
+            return FluidStack.EMPTY;
+        }
+        public FluidStack drain(int amount,FluidAction action) {
+            for(var tank:tanks) {
+                var drained=tank.drain(amount,action);
+                if(!drained.isEmpty()) return drained;
+            }
+            return FluidStack.EMPTY;
+        }
+    }
+
+    @Test void genericProviderKeepsMultiTankFluidsSeparateAndRejectsAmbiguousChambers() {
+        var handler=new TwoTanks();
+        var water=new FluidStack(Fluids.WATER,100);
+        var lava=new FluidStack(Fluids.LAVA,200);
+        handler.tanks[0].fill(water,FluidAction.EXECUTE);
+        handler.tanks[1].fill(lava,FluidAction.EXECUTE);
+        var quotes=StationaryFluidProvider.quotes(handler,StationaryFluidProvider.DEFAULT_FLUIDS);
+        assertEquals(2,quotes.size());
+        var target=quotes.stream().filter(q->q.resource().equals(StationaryFluidProvider.LAVA)).findFirst().orElseThrow();
+        var source=NativePaymentSources.stationaryFluid(handler,target.fluid(),target.tank(),target.tanks(),()->true);
+        assertEquals(50,source.debit(50));
+        assertEquals(100,handler.tanks[0].getFluidAmount());
+        assertEquals(150,handler.tanks[1].getFluidAmount());
+        handler.tanks[0].drain(100,FluidAction.EXECUTE);
+        handler.tanks[0].fill(lava,FluidAction.EXECUTE);
+        assertTrue(StationaryFluidProvider.quotes(handler,StationaryFluidProvider.DEFAULT_FLUIDS).isEmpty());
+        assertThrows(IllegalStateException.class,()->source.debit(20));
+        assertEquals(200,handler.tanks[0].getFluidAmount());
+        assertEquals(150,handler.tanks[1].getFluidAmount());
+    }
 }
