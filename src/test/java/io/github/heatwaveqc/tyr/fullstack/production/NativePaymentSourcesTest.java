@@ -2,10 +2,18 @@ package io.github.heatwaveqc.tyr.fullstack.production;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.neoforged.neoforge.energy.EnergyStorage;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativePaymentSourcesTest {
+    @BeforeAll static void bootstrap() { SharedConstants.tryDetectVersion(); Bootstrap.bootStrap(); }
     @Test void energySimulationAndMeasuredExtractionRespectNativeLimits() {
         var store = new EnergyStorage(100,100,10,100);
         var live = new AtomicBoolean(true);
@@ -67,5 +75,65 @@ class NativePaymentSourcesTest {
             (before,n)->writes.incrementAndGet(),live::get);
         assertEquals(0,source.debit(10));
         assertEquals(0,writes.get());
+    }
+
+    @Test void localFluidUsesNativeDrainWithoutMixingOrPartialPayment() {
+        var tank=new FluidTank(1000);
+        var water=new FluidStack(Fluids.WATER,100);
+        tank.fill(water,FluidAction.EXECUTE);
+        var live=new AtomicBoolean(true);
+        var source=NativePaymentSources.localFluid(tank,water,live::get);
+        assertEquals(100,source.available(150));
+        assertEquals(100,tank.getFluidAmount());
+        assertEquals(0,source.debit(150));
+        assertEquals(100,tank.getFluidAmount());
+        assertEquals(60,source.debit(60));
+        assertEquals(40,tank.getFluidAmount());
+        live.set(false);
+        assertEquals(0,source.debit(40));
+        assertEquals(40,tank.getFluidAmount());
+        live.set(true);
+        assertEquals(40,source.debit(40));
+        assertTrue(tank.getFluid().isEmpty());
+        assertEquals(0,source.available(1));
+        tank.fill(new FluidStack(Fluids.LAVA,50),FluidAction.EXECUTE);
+        assertThrows(IllegalStateException.class,()->source.debit(1));
+        assertEquals(50,tank.getFluidAmount());
+    }
+
+    @Test void localFluidRejectsFalseReceiptWithoutCreditingOutput() {
+        var tank=new FluidTank(1000) {
+            @Override public FluidStack drain(FluidStack resource,FluidAction action) {
+                if(action.execute()) return resource.copy();
+                return super.drain(resource,action);
+            }
+        };
+        var water=new FluidStack(Fluids.WATER,100);
+        tank.fill(water,FluidAction.EXECUTE);
+        var source=NativePaymentSources.localFluid(tank,water,()->true);
+        assertThrows(IllegalStateException.class,()->source.debit(10));
+        assertEquals(100,tank.getFluidAmount());
+    }
+
+    @Test void localFluidChecksRevocationDuringSimulation() {
+        var live=new AtomicBoolean(true);
+        var tank=new FluidTank(1000) {
+            @Override public FluidStack drain(FluidStack resource,FluidAction action) {
+                var result=super.drain(resource,action);
+                if(!action.execute()) live.set(false);
+                return result;
+            }
+        };
+        var water=new FluidStack(Fluids.WATER,100);
+        tank.fill(water,FluidAction.EXECUTE);
+        var source=NativePaymentSources.localFluid(tank,water,live::get);
+        assertEquals(0,source.debit(10));
+        assertEquals(100,tank.getFluidAmount());
+    }
+
+    @Test void bloodFluidResourcesAreSeparateExactRegistryIdentities() {
+        assertEquals("fluid:neovitae:essentia_vitae_source",StationaryFluidProvider.VITAE.id());
+        assertEquals("fluid:evilcraft:blood",StationaryFluidProvider.BLOOD.id());
+        assertNotEquals(StationaryFluidProvider.VITAE,StationaryFluidProvider.BLOOD);
     }
 }
