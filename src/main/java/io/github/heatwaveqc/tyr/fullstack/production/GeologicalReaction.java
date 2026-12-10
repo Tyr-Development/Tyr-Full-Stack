@@ -22,6 +22,8 @@ public record GeologicalReaction(ResourceLocation id, Geometry geometry, Resourc
         Objects.requireNonNull(firstFluid);
         Objects.requireNonNull(secondFluid);
         Objects.requireNonNull(result);
+        if(fontModifier!=null && geometry==Geometry.CUSTOM_SIDE_FLOW)
+            throw new IllegalArgumentException("Custom reaction must use its world substrate as Font modifier");
         // The first native registration pilot handles lava only, on a retained substrate.
         if(geometry==Geometry.CUSTOM_SIDE_FLOW && (!firstFluid.equals(LAVA) || !secondFluid.equals(LAVA) || substrate==null))
             throw new IllegalArgumentException("Custom flowing reaction requires two lava inputs and a substrate");
@@ -59,7 +61,7 @@ public record GeologicalReaction(ResourceLocation id, Geometry geometry, Resourc
             List.of(new PaymentGroup(List.of())));
         var forward=new ProducerRecipeDefinition(id,topology,List.of(first,second),modifier,
             new Input(Kind.ANY,null,0),0,production);
-        if(first.equals(second)) return List.of(forward);
+        if(firstFluid.equals(secondFluid)) return List.of(forward);
         var reversed=ResourceLocation.fromNamespaceAndPath(id.getNamespace(),id.getPath()+"/reversed");
         return List.of(forward,new ProducerRecipeDefinition(reversed,topology,List.of(second,first),modifier,
             new Input(Kind.ANY,null,0),0,production));
