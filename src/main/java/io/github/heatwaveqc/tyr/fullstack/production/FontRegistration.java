@@ -59,6 +59,8 @@ public final class FontRegistration {
         FontTile(BlockPos pos,BlockState state) {
             super(TILE.get(),pos,state,ProducerRecipeReload.definitions().topologies().getOrDefault(ID,bundledTopology()));
         }
+        @Override protected Object configurationIdentity() { return ProducerRecipeReload.definitions(); }
+
         /** Internal single match, then native work quote per weighted outcome. */
         Optional<ProducerRuntime.Job> miningJob(ProducerTopology.Channel channel,
                 Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
@@ -97,7 +99,6 @@ public final class FontRegistration {
                 if(quote.isEmpty()) return Optional.empty();
                 quotes.put(outcome.item(),quote.orElseThrow());
             }
-            if(quotes.values().stream().noneMatch(q->q.yields() || q.installed())) return Optional.empty();
             return ProducerJobFactory.bindMatched(ID,topology(),channel,inventory(),definition,quotes,
                 operatingCosts,server.registryAccess());
         }

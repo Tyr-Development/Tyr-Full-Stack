@@ -84,7 +84,7 @@ public final class ProducerJobFactory {
             digest.costs(quote.wear().costPerPoint());
             var cost=quote.installed()?operatingCosts:Map.<ResourceKey,Long>of();
             digest.costs(cost);
-            attempts.put(outcome.item(),new ProductionPlanner.AttemptCost(quote.yields(),cost,quote.wear()));
+            attempts.put(outcome.item(),new ProductionPlanner.AttemptCost(quote.yields(),quote.yields() || quote.installed(),cost,quote.wear()));
             var weight=java.math.BigInteger.valueOf(outcome.weight());
             weights=weights.add(weight);
             weighted=weighted.add(weight.multiply(java.math.BigInteger.valueOf(quote.ticksPerUnit())));

@@ -55,8 +55,12 @@ public final class ProductionPlanner {
     }
 
     /** Per-outcome operating quote. A failed harvest consumes the selected wear but yields no item. */
-    public record AttemptCost(boolean yields,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+    public record AttemptCost(boolean yields,boolean attemptable,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+        public AttemptCost(boolean yields,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+            this(yields,true,operatingCosts,wear);
+        }
         public AttemptCost {
+            if (yields && !attemptable) throw new IllegalArgumentException("Successful harvest must be attemptable");
             operatingCosts=Map.copyOf(operatingCosts);
             Objects.requireNonNull(wear);
             if (operatingCosts.values().stream().anyMatch(v->v<=0))
