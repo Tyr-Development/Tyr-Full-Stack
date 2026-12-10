@@ -102,7 +102,7 @@ public final class ProducerRuntime {
             var state=diagnostics[i];
             snapshot.put(topology.channels().get(i).id(),state);
             if(state.readiness()==Readiness.READY) ready++;
-            if(state.readiness()==Readiness.READY && state.outcome()==CycleOutcome.INSUFFICIENT_ENERGY) starved=true;
+            if(state.readiness()==Readiness.READY && state.outcome()==CycleOutcome.INSUFFICIENT_ENERGY && state.paidAttempts()==0) starved=true;
         }
         return new DiagnosticSnapshot(snapshot,ready,starved?Math.max(0,(interval+1)/2-elapsed):0);
     }

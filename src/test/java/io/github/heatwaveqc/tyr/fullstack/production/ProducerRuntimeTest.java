@@ -180,4 +180,67 @@ class ProducerRuntimeTest {
         corrupt.getCompound("channels").getCompound("ns").putString("wiring","other");
         assertThrows(IllegalArgumentException.class,()->ProducerRuntime.restore(topology,()->{},access(),corrupt));
     }
+    @Test void diagnosticSnapshotUsesBoundaryResultsAndHalfCycleWarning() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel channel) {
+                return channel.id().equals("ns")?super.job(channel):Optional.empty();
+            }
+        };
+        world.paid=true;
+        world.balance=0;
+        var before=runtime.diagnosticSnapshot();
+        assertEquals(0,before.runningChannels());
+        ticks(runtime,world,99,100);
+        assertEquals(before,runtime.diagnosticSnapshot());
+        assertEquals(0,world.jobs);
+        ticks(runtime,world,1,100);
+        var starved=runtime.diagnosticSnapshot();
+        assertEquals(1,starved.runningChannels());
+        assertEquals(50,starved.warningTicksRemaining());
+        assertEquals(ProducerRuntime.CycleOutcome.INSUFFICIENT_ENERGY,starved.channels().get("ns").outcome());
+        assertEquals(ProducerRuntime.Readiness.INVALID_CONFIGURATION,starved.channels().get("ew").readiness());
+        ticks(runtime,world,49,100);
+        assertEquals(1,runtime.diagnosticSnapshot().warningTicksRemaining());
+        ticks(runtime,world,1,100);
+        assertEquals(0,runtime.diagnosticSnapshot().warningTicksRemaining());
+        assertEquals(1,world.jobs);
+        runtime.configurationChanged();
+        assertEquals(before,runtime.diagnosticSnapshot());
+    }
+
+    @Test void noHarvestableOutputIsDiagnosedWithoutSpendingForVirtualOnlyTool() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                return Optional.of(new ProducerRuntime.Job("blocked",30,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),
+                    Map.of(COBBLE.item(),new AttemptCost(false,false,Map.of(),VirtualWear.NONE))));
+            }
+        };
+        ticks(runtime,world,100,100);
+        var diagnostic=runtime.diagnosticSnapshot();
+        assertEquals(0,diagnostic.runningChannels());
+        assertEquals(0,world.debits);
+        assertEquals(ProducerRuntime.Readiness.HARVEST_BLOCKED,diagnostic.channels().get("ns").readiness());
+        assertEquals(Set.of("ns_primary"),diagnostic.channels().get("ns").harvestBlockedSlots());
+        assertEquals(ProducerRuntime.CycleOutcome.NOT_RUN,diagnostic.channels().get("ns").outcome());
+    }
+
+    @Test void changedDefinitionIdentityResetsSharedClockWithoutMatching() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        var world=new World();
+        var first=new Object();
+        runtime.observeConfiguration(first);
+        ticks(runtime,world,99,100);
+        runtime.observeConfiguration(first);
+        assertEquals(99,runtime.cycle().elapsed());
+        runtime.observeConfiguration(new Object());
+        assertEquals(0,runtime.cycle().elapsed());
+        assertEquals(0,world.jobs);
+        ticks(runtime,world,99,100);
+        assertEquals(0,world.jobs);
+        ticks(runtime,world,1,100);
+        assertEquals(2,world.jobs);
+    }
 }

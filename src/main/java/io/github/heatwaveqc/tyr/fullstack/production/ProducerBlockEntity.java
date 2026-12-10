@@ -36,6 +36,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
 
     protected final ProducerTopology topology() { return topology; }
     protected final ProducerInventory inventory() { return runtime.inventory(); }
+    protected Object configurationIdentity() { return null; }
+    protected final ProducerRuntime.DiagnosticSnapshot diagnosticSnapshot() { return runtime.diagnosticSnapshot(); }
     /** Removal/drop handling must not interrupt an active cycle or ambiguous export. */
     protected final boolean hasUnsettledState() { return ticking || runtime.hasUnsettledState(); }
     protected final boolean live() {
@@ -81,6 +83,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         ticking=true;
         var captured=runtime;
         try {
+            var identity=configurationIdentity();
+            if(identity!=null) captured.observeConfiguration(identity);
             if (!captured.boundaryNext(interval)) return captured.tick(interval,maxUnits,environment,random);
             exportProducts(authorizedTarget);
             if (!live() || runtime!=captured) return new ProducerRuntime.TickResult(false,0);
@@ -90,7 +94,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
                     return environment.reservoirs(channel,job);
                 }
                 public PaymentExecutor.Resolver resolver(ProducerTopology.Channel channel) { return environment.resolver(channel); }
-                public boolean live() { return ProducerBlockEntity.this.live() && runtime==captured && environment.live(); }
+                public boolean live() { return ProducerBlockEntity.this.live() && runtime==captured
+                    && (identity==null || identity==configurationIdentity()) && environment.live(); }
             },random);
             if (result.completedUnits()>0 && runtime==captured) exportProducts(authorizedTarget);
             return result;
