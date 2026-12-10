@@ -193,6 +193,9 @@ public final class ProducerRuntime {
         List<Reservoir> reservoirs(Channel channel,Job job);
         PaymentExecutor.Resolver resolver(Channel channel);
         default boolean live() { return true; }
+        /** Optional lazy shared snapshot lifetime; never called during readiness preview. */
+        default void beginBoundary() {}
+        default void endBoundary() {}
     }
 
     public record TickResult(boolean boundary,int completedUnits) {}
@@ -229,6 +232,7 @@ public final class ProducerRuntime {
         elapsed=0;
         busy=true;
         try {
+            environment.beginBoundary();
             int completed=0, attempts=0;
             boolean anyAttemptable=false;
             int first=nextChannel;
@@ -344,10 +348,13 @@ public final class ProducerRuntime {
             return new TickResult(true,completed);
         } finally {
             // Never carry unfinished work or a payment intent into another cycle.
-            Arrays.fill(invalidated,false);
-            busy=false;
-            refreshReadiness();
-            changed.run();
+            try { environment.endBoundary(); }
+            finally {
+                Arrays.fill(invalidated,false);
+                busy=false;
+                refreshReadiness();
+                changed.run();
+            }
         }
     }
 
@@ -358,7 +365,7 @@ public final class ProducerRuntime {
             for (var allocation:plan.allocations())
                 if (allocation.reservoirId().equals(reservoir.id()))
                     amounts.compute(allocation.resource(),(key,old)->Math.subtractExact(old,allocation.debit()));
-            next.add(new Reservoir(reservoir.id(),reservoir.distanceSquared(),amounts));
+            next.add(new Reservoir(reservoir.id(),reservoir.distanceSquared(),amounts,reservoir.transferLimits()));
         }
         return List.copyOf(next);
     }

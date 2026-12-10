@@ -20,7 +20,7 @@ public final class NativePaymentSources {
         return new Source() {
             private long transfer(long requested, boolean simulate) {
                 int amount = nativeAmount(requested);
-                if (!live.getAsBoolean() || !storage.canExtract()) return 0;
+                if (!live.getAsBoolean() || !storage.canExtract() || !live.getAsBoolean()) return 0;
                 return checked(storage.extractEnergy(amount, simulate), amount);
             }
             @Override public long available(long requested) { return transfer(requested,true); }

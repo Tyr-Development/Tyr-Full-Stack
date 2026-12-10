@@ -21,12 +21,22 @@ public final class ProductionPlanner {
     private ProductionPlanner() {}
 
     /** Stable backing identity (aliases must be collapsed by the caller), distance and native balances. */
-    public record Reservoir(String id, long distanceSquared, Map<ResourceKey, Long> available) {
+    public record Reservoir(String id, long distanceSquared, Map<ResourceKey, Long> available,
+                            Map<ResourceKey,Long> transferLimits) {
+        public Reservoir(String id,long distanceSquared,Map<ResourceKey,Long> available) {
+            this(id,distanceSquared,available,Map.of());
+        }
+        public long usable(ResourceKey key) {
+            return Math.min(available.getOrDefault(key,0L),transferLimits.getOrDefault(key,Long.MAX_VALUE));
+        }
         public Reservoir {
             Objects.requireNonNull(id);
             if (id.isBlank() || distanceSquared < 0) throw new IllegalArgumentException("Invalid reservoir");
             available = Map.copyOf(available);
-            if (available.values().stream().anyMatch(value -> value < 0))
+            transferLimits=Map.copyOf(transferLimits);
+            if (!available.keySet().containsAll(transferLimits.keySet())
+                || transferLimits.values().stream().anyMatch(value->value<0)
+                || available.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("Negative available balance");
         }
     }
@@ -161,7 +171,7 @@ public final class ProductionPlanner {
                 if(allocations.get(i).resource().equals(key) && allocations.get(i).reservoirId().equals(source.id())) { existing=i; break; }
             var prior=existing<0?null:allocations.get(existing);
             long reserved=prior==null?0:prior.required();
-            long available=source.available().getOrDefault(key,0L);
+            long available=source.usable(key);
             long rate=rates.get(key);
             int points=(int)Math.min(damage,Math.max(0,available-reserved)/rate);
             if(points==0) continue;
@@ -202,7 +212,7 @@ public final class ProductionPlanner {
         var selected=new ArrayList<Reservoir>();
         for (Need need:needs) {
             var source=sorted.stream()
-                .filter(reservoir->reservoir.available().getOrDefault(need.resource(),0L)>=need.total()).findFirst();
+                .filter(reservoir->reservoir.usable(need.resource())>=need.total()).findFirst();
             if (source.isEmpty()) break;
             selected.add(source.orElseThrow());
         }
@@ -216,7 +226,7 @@ public final class ProductionPlanner {
         if (!outputFits.test(plan.outcome())) return false;
         for (Allocation allocation : plan.allocations()) {
             Reservoir reservoir = byId.get(allocation.reservoirId());
-            if (reservoir == null || reservoir.available().getOrDefault(allocation.resource(), 0L) < allocation.required())
+            if (reservoir == null || reservoir.usable(allocation.resource()) < allocation.required())
                 return false;
         }
         return true;
