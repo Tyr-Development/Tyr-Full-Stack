@@ -59,6 +59,7 @@ public final class PaymentExecutor {
                 long available=source.orElseThrow().available(allocation.required());
                 if (available<0 || available>allocation.required()) return AttemptResult.FAILED;
                 if (available<allocation.required()) return AttemptResult.UNFUNDED;
+                if (!eligible.getAsBoolean()) return AttemptResult.INTERRUPTED;
                 if (allocation.debit()>0 && source.orElseThrow().debit(allocation.debit())!=allocation.debit())
                     return AttemptResult.FAILED;
             }

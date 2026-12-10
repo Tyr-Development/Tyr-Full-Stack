@@ -12,6 +12,7 @@ public record PaymentJournal(Plan plan, String fingerprint, String outputSlot,
                              List<Long> paid, int inFlight) {
     public PaymentJournal {
         Objects.requireNonNull(plan);
+        if(plan.physicalDamage()!=0) throw new IllegalArgumentException("Physical wear is synchronous only");
         Objects.requireNonNull(fingerprint);
         Objects.requireNonNull(outputSlot);
         paid = List.copyOf(paid);
