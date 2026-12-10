@@ -90,10 +90,10 @@ public final class ProductionPlanner {
     public static Optional<Plan> plan(ProductionRecipe recipe, List<Reservoir> reservoirs,
                                       Map<ResourceKey, Long> operatingCosts, VirtualWear wear,
                                       Predicate<Outcome> outputFits, RandomGenerator random) {
-        return plan(recipe,reservoirs,uniformCosts(recipe,operatingCosts,wear),outputFits,random);
+        return planAttempts(recipe,reservoirs,uniformCosts(recipe,operatingCosts,wear),outputFits,random);
     }
 
-    public static Optional<Plan> plan(ProductionRecipe recipe,List<Reservoir> reservoirs,
+    public static Optional<Plan> planAttempts(ProductionRecipe recipe,List<Reservoir> reservoirs,
                                       Map<String,AttemptCost> attempts,Predicate<Outcome> outputFits,RandomGenerator random) {
         Objects.requireNonNull(recipe);
         Objects.requireNonNull(outputFits);

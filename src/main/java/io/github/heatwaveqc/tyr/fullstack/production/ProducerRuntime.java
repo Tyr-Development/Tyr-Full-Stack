@@ -132,7 +132,7 @@ public final class ProducerRuntime {
                     continue;
                 }
                 var selected=environment.job(channel);
-                if (selected.isEmpty()) { setWork(i,ProducerCycle.Work.idle()); continue; }
+                if (invalidated[i] || selected.isEmpty()) { setWork(i,ProducerCycle.Work.idle()); continue; }
                 Job j=selected.orElseThrow();
                 if (!capacitySupports(channel,j,interval,maxUnits)) {
                     setWork(i,ProducerCycle.Work.idle()); continue;
@@ -147,14 +147,14 @@ public final class ProducerRuntime {
                     var reservoirs=List.copyOf(environment.reservoirs(channel,j));
                     var resolver=environment.resolver(channel);
                     for (;done<budget;done++) {
-                        if (revisions[i]!=revision || !environment.live()) break;
-                        var plan=plan(j.recipe(),reservoirs,j.attemptCosts(),
+                        if (invalidated[i] || revisions[i]!=revision || !environment.live()) break;
+                        var plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),
                             outcome->fits(channel,j,outcome),random);
                         if (plan.isEmpty()) break;
                         var bound=plan.orElseThrow();
                         attempts++;
                         if (!PaymentExecutor.payOnce(bound,resolver,
-                            ()->revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome()))) break;
+                            ()->!invalidated[i] && revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome()))) break;
                         if (j.attemptCosts().get(bound.outcome().item()).yields()) {
                             if (!inventory.appendPaidProduct(j.outputSlots().get(bound.outcome().item()),
                                 resolve(bound.outcome()),bound.outcome().count())) break;
@@ -279,6 +279,7 @@ public final class ProducerRuntime {
             runtime.invalidated[i]=entry.getBoolean("invalidated");
             runtime.setWork(i,new ProducerCycle.Work(fingerprint,entry.getLong("ticks")));
         }
+        for(boolean invalidated:runtime.invalidated) if(invalidated) { runtime.resetClock(); break; }
         return runtime;
     }
 
