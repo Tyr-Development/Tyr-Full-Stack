@@ -10,7 +10,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.StringRepresentable;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.fml.ModList;
@@ -118,15 +117,16 @@ final class AdditionalMagicProviders {
         var types=(List<?>)call(method(list,"getSourcesSorted"),list);
         for(var type:types) {
             var key=typed("primalmagick:mana",(ResourceLocation)call(method(type,"getId"),type));
-            var owner=method(tile,"getTileOwner");
-            var live=c.allowed(key,()->{
-                var p=(Player)call(owner,tile);
-                return p==null || p.getUUID().equals(c.access().owner());
-            });
+            // Native battery extraction is not owner-dependent. Claims policy applies to its block.
+            var live=c.allowed(key,()->true);
             if(!live.getAsBoolean()) continue;
             var read=method(tile,"getMana",type.getClass());
             var extract=method(tile,"extractMana",type.getClass(),int.class,boolean.class);
-            c.add(out,key,integer(read,tile,type),nativeInt(live,(n,simulate)->integer(extract,tile,type,n,simulate)),live);
+            c.add(out,key,integer(read,tile,type),nativeInt(live,(n,simulate)->{
+                int receipt=integer(extract,tile,type,n,simulate);
+                if(!simulate && receipt>0) tile.setChanged();
+                return receipt;
+            }),live);
         }
     }
 
