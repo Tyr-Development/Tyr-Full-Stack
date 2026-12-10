@@ -41,7 +41,7 @@ Four fixed-geometry surfaces extend outward from the lower base, one per cardina
 
 ## Clear central pillar and tool
 
-A glass/crystalline/translucent upper column is the visual focus. Display the actual equipped Resonance Core harvesting tool within it, using its native item representation. An empty core is an empty display, not an invented virtual tool model. A valid running channel contributes to column glow and tool bob: zero = no glow/stationary, one = dim glow/gentle bob, two = bright glow/faster bob. The runtime distinguishes internal readiness from the last cycle result. A ready channel that completed no paid attempts because of insufficient funding triggers a red flash for half the following cycle; the glow intensity and bob rate still reflect readiness. Missing harvest eligibility is output-specific, and is not an energy warning. Between a reset and the first boundary, the current runtime snapshot is unknown; immediate event-driven readiness preview is a remaining UI integration task, not a reason to add continuous polling. Optional restrained pillar shimmer is an embellishment, not a requirement. No particle spam. Activity is productive work rather than mere valid configuration; exact activity projection from the runtime must be reviewed.
+A glass/crystalline/translucent upper column is the visual focus. Display the actual equipped Resonance Core harvesting tool within it, using its native item representation. An empty core is an empty display, not an invented virtual tool model. A valid running channel contributes to column glow and tool bob: zero = no glow/stationary, one = dim glow/gentle bob, two = bright glow/faster bob. The runtime distinguishes internal readiness from the last cycle result. A ready channel that completed no paid attempts because of insufficient funding triggers a red flash for half the following cycle; the glow intensity and bob rate still reflect readiness. Missing harvest eligibility is output-specific, and is not an energy warning. Between a reset and the first boundary, the current runtime snapshot is unknown; immediate event-driven readiness preview is a remaining UI integration task, not a reason to add continuous polling. Optional restrained pillar shimmer is an embellishment, not a requirement. No particle spam. Activity reflects valid running configuration, not a guarantee of successful payment or production.
 
 ## Buffered product displays
 
@@ -85,7 +85,7 @@ Separate authoritative inventory/persistence updates from compact visual state u
 | Lower-base regions | Relevant channel designator appearance change |
 | Input panels | Empty/nonempty transition or relevant input appearance change |
 | Tool / product displays | Empty/nonempty transition or item identity/relevant component change |
-| Pillar glow and tool activity | Actual active/inactive transition |
+| Pillar glow and tool activity | Ready-channel count or warning transition |
 
 Changing a product count from 200 to 201, or changing a fluid amount without changing its identity, must not rebuild visuals or send a visual-state packet. Coalesce meaningful changes; provide initial chunk/tracking synchronization and update only tracking clients as needed. Animate locally using client time/partial ticks without server animation packets. Do not trigger chunk geometry rebuilds for per-frame animation. Invalidate cached resources on client resource reload; use a deterministic neutral fallback for missing/unavailable texture assets or unsupported model/material cases. Use bounded render extents, frustum/distance culling and stable rendering order, particularly for translucency. Profile many visible Fonts before claiming performance acceptance.
 
@@ -106,3 +106,7 @@ Implementation priority: silhouette; correct panels; correct lower-face assignme
 - Compare client render/frame cost and packet/update counts for a representative dense production facility; no FPS target claimed before profiling.
 
 Source decisions: [initial art direction](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/3#issuecomment-7568006866), [fixed panel clarification](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/3#issuecomment-7568059502), [construction appearance](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/3#issuecomment-7568199345), [final directional mapping](https://github.com/Tyr-Development/Tyr-Full-Stack/issues/3#issuecomment-7568313653).
+
+### Interface diagnostic contract
+
+Visually separate the two channels and direct arrows toward their dedicated outputs. A red X marks an invalid configuration; a distinct rift icon marks each output whose harvesting requirement cannot be met. Show energy shortage, blocked output and payment failure separately with explanatory hover text. Use compact cached status and client-local warning countdown; no per-tick animation packets or repeated server matching. Do not label unknown post-reset state as an invalid recipe. Immediate event-driven readiness presentation remains an implementation acceptance case.
