@@ -27,7 +27,7 @@ public final class StationaryMagicProvider {
     }
 
     private record Family(String mod,String version,ResourceKey resource,Map<String,String> types,
-                          Function<BlockEntity,Binding> bind) {
+                          BiFunction<BlockEntity,Access,Binding> bind) {
         boolean installed() {
             return ModList.get().getModContainerById(mod)
                 .map(c->version.equals(c.getModInfo().getVersion().toString())).orElse(false);
@@ -65,10 +65,10 @@ public final class StationaryMagicProvider {
         BooleanSupplier attached=()->ownerLive.getAsBoolean() && level.hasChunkAt(pos)
             && level.getBlockState(pos).getBlock()==block && level.getBlockEntity(pos)==tile && !tile.isRemoved();
         if(!attached.getAsBoolean() || !access.allowed(pos,family.resource()) || !attached.getAsBoolean()) return List.of();
-        var binding=family.bind().apply(tile);
+        var binding=family.bind().apply(tile,access);
         BooleanSupplier permitted=()->attached.getAsBoolean() && access.allowed(pos,family.resource())
             && attached.getAsBoolean() && binding.nativeAllowed().getAsBoolean()
-            && (family!=MAHOU_FAMILY || nativeMahouAccess(tile,access.owner())) && attached.getAsBoolean();
+            && attached.getAsBoolean();
         if(!permitted.getAsBoolean()) return List.of();
         int balance=binding.balance().getAsInt();
         if(balance<=0 || !permitted.getAsBoolean()) return List.of();
@@ -80,7 +80,7 @@ public final class StationaryMagicProvider {
         return List.of(new ProviderDiscovery.Candidate(backing,family.resource(),balance,limit,source));
     }
 
-    private static Binding ars(BlockEntity tile) {
+    private static Binding ars(BlockEntity tile,Access access) {
         var read=method(tile,"getSource");
         var storage=method(tile,"getSourceStorage");
         Object backing=call(storage,tile);
@@ -109,7 +109,7 @@ public final class StationaryMagicProvider {
         });
     }
 
-    private static Binding botania(BlockEntity tile) {
+    private static Binding botania(BlockEntity tile,Access access) {
         var read=method(tile,"getCurrentMana");
         var output=method(tile,"isOutputtingPower");
         var key=method(tile,"getOutputKey");
@@ -120,13 +120,16 @@ public final class StationaryMagicProvider {
             (before,n)->call(receive,tile,-n),live));
     }
 
-    private static Binding mahou(BlockEntity tile) {
+    private static Binding mahou(BlockEntity tile,Access access) {
         var read=method(tile,"getMana");
         var enabled=method(tile,"isRedstoneOn");
         var write=method(tile,"setMana",int.class);
         var sync=method(tile,"sendUpdates");
+        var owner=method(tile,"getOwnerUUID");
+        var shared=method(tile,"getFae");
         IntSupplier balance=()->integer(read,tile);
-        return new Binding(balance,()->Boolean.TRUE.equals(call(enabled,tile)),
+        return new Binding(balance,()->Boolean.TRUE.equals(call(enabled,tile))
+            && mahouAccess(access.owner(),(UUID)call(owner,tile),Boolean.TRUE.equals(call(shared,tile))),
             live->NativePaymentSources.measuredInteger(balance,(before,n)->{
                 call(write,tile,before-n);
                 call(sync,tile);
@@ -135,11 +138,6 @@ public final class StationaryMagicProvider {
 
     static boolean mahouAccess(UUID requester,UUID circuitOwner,boolean shared) {
         return requester!=null && circuitOwner!=null && (requester.equals(circuitOwner) || shared);
-    }
-
-    private static boolean nativeMahouAccess(BlockEntity tile,UUID requester) {
-        return mahouAccess(requester,(UUID)call(method(tile,"getOwnerUUID"),tile),
-            Boolean.TRUE.equals(call(method(tile,"getFae"),tile)));
     }
 
     private static int amount(long n) {
