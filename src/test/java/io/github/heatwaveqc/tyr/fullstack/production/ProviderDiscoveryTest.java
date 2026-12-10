@@ -94,4 +94,29 @@ class ProviderDiscoveryTest {
         assertTrue(cycle.reservoirs().isEmpty());
         assertTrue(cycle.resolve(allocation).isEmpty());
     }
+    @Test void quoteOnlyProviderRefreshesUsedSourceWithoutAnotherDiscovery() {
+        var near=new Store(26,10);
+        var far=new Store(50,50);
+        var scans=new AtomicInteger();
+        var key=StationaryFluidProvider.WATER;
+        var cycle=ProviderDiscovery.discover(BlockPos.ZERO,new ProviderDiscovery.Range(1,0),p->true,()->true,
+            List.of(p->{
+                scans.incrementAndGet();
+                if(p.equals(new BlockPos(-1,0,0))) return List.of(new ProviderDiscovery.Candidate("near",key,10,10,near,Integer.MAX_VALUE));
+                if(p.equals(new BlockPos(1,0,0))) return List.of(new ProviderDiscovery.Candidate("far",key,50,50,far,Integer.MAX_VALUE));
+                return List.of();
+            }));
+        var recipe=new ProductionRecipe(List.of(STONE),List.of(new PaymentGroup(List.of(new Requirement(key,8)))));
+        for(int i=0;i<3;i++) {
+            var plan=ProductionPlanner.plan(recipe,cycle.reservoirs(),Map.of(),o->true,new Random(i)).orElseThrow();
+            assertEquals("near",plan.allocations().getFirst().reservoirId());
+            assertEquals(AttemptResult.PAID,payOnceResult(plan,cycle::resolve,()->true));
+        }
+        assertEquals(2,near.balance);
+        var plan=ProductionPlanner.plan(recipe,cycle.reservoirs(),Map.of(),o->true,new Random(7)).orElseThrow();
+        assertEquals("far",plan.allocations().getFirst().reservoirId());
+        assertEquals(AttemptResult.PAID,payOnceResult(plan,cycle::resolve,()->true));
+        assertEquals(42,far.balance);
+        assertEquals(8,scans.get());
+    }
 }
