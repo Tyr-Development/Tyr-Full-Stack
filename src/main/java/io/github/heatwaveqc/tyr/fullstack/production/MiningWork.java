@@ -8,14 +8,20 @@ public final class MiningWork {
 
     /** Native effective item speed is supplied before Efficiency, including passive item properties. */
     public static OptionalLong ticks(double hardness, double toolSpeed, int efficiency, boolean harvestEligible) {
-        if (!Double.isFinite(hardness) || !Double.isFinite(toolSpeed) || toolSpeed < 0 || efficiency < 0)
+        if (!harvestEligible) return OptionalLong.empty();
+        return ticks(hardness,toolSpeed,efficiency,30);
+    }
+
+    static OptionalLong ticks(double hardness,double toolSpeed,int efficiency,int divisor) {
+        if (!Double.isFinite(hardness) || !Double.isFinite(toolSpeed) || toolSpeed < 0 || efficiency < 0
+            || (divisor!=30 && divisor!=100))
             throw new IllegalArgumentException("Invalid mining properties");
-        if (!harvestEligible || hardness < 0) return OptionalLong.empty();
+        if (hardness < 0) return OptionalLong.empty();
         if (hardness == 0) return OptionalLong.of(1);
         double speed = toolSpeed;
         if (speed > 1 && efficiency > 0) speed += (double) efficiency * efficiency + 1;
         if (speed == 0) return OptionalLong.empty();
-        double ticks = Math.ceil(hardness * 30 / speed);
+        double ticks = Math.ceil(hardness * divisor / speed);
         if (!Double.isFinite(ticks) || ticks >= Long.MAX_VALUE) return OptionalLong.empty();
         return OptionalLong.of(Math.max(1, (long) ticks));
     }
