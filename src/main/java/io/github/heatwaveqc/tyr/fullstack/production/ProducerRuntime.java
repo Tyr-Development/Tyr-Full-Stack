@@ -209,7 +209,8 @@ public final class ProducerRuntime {
         Objects.requireNonNull(random);
         boundaryNext(requested);
         if (busy || previewing) return new TickResult(false,0);
-        prepare(environment);
+        if(previewEnvironment==null) prepare(environment);
+        else refreshReadiness();
         if (interval!=requested) {
             if (interval!=0) {
                 elapsed=0;
