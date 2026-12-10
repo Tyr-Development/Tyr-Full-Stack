@@ -66,6 +66,21 @@ class GeologicalReactionTest {
         assertEquals(reaction,definitions.geology().getFirst());
         assertTrue(matched.production().paymentOptions().getFirst().requirements().isEmpty());
     }
+    @Test void sourceProjectionConsumesLavaInEitherOrientationWithExplicitSelector() {
+        var source=GeologicalReaction.decode(ResourceLocation.parse("test:obsidian"),JsonParser.parseString("""
+            {"geometry":"native_side_source","first_fluid":"minecraft:lava",
+             "second_fluid":"minecraft:water","result":"minecraft:obsidian","font_modifier":"minecraft:obsidian"}
+            """).getAsJsonObject());
+        var recipes=source.project(FONT);
+        assertEquals(2,recipes.size());
+        assertEquals(1000,recipes.getFirst().sockets().getFirst().consume());
+        assertEquals(0,recipes.getFirst().sockets().getLast().consume());
+        assertEquals(0,recipes.getLast().sockets().getFirst().consume());
+        assertEquals(1000,recipes.getLast().sockets().getLast().consume());
+        assertEquals(key("obsidian"),recipes.getFirst().modifier().key());
+        assertNull(source.substrate()); // machine selector is not a world condition
+        assertTrue(source.matches(NATIVE_SIDE_SOURCE,key("lava"),key("water"),key("gravel")));
+    }
     @Test void unsupportedCustomOverlapRejected() {
         assertThrows(IllegalArgumentException.class,()->definition("bad",CUSTOM_SIDE_FLOW,"water","gravel","netherrack"));
         assertThrows(IllegalArgumentException.class,()->definition("bad",CUSTOM_SIDE_FLOW,"lava",null,"netherrack"));
