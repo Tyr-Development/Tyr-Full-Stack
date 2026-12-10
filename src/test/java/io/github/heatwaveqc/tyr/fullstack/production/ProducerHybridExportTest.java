@@ -100,7 +100,7 @@ class ProducerHybridExportTest {
         assertEquals(0,inv.uncertainExport("product"));
     }
 
-    @Test void uncertainExportIsQuarantinedAcrossReloadAndCannotReenter() {
+    @Test void uncertainExportAbandonsOnlyOfferedStackAndCannotReenter() {
         var inv=new ProducerInventory(layout(),()->{});
         inv.appendPaidProduct("product",new ItemStack(Items.STONE),100);
         var source=inv.view(Direction.UP,()->true,(s,i)->true);
@@ -112,13 +112,12 @@ class ProducerHybridExportTest {
             }
         };
         assertEquals(0,inv.exportTo(receiver,()->true));
-        assertEquals(64,inv.uncertainExport("product"));
-        assertTrue(source.extractItem(1,64,false).isEmpty());
-        assertFalse(inv.appendPaidProduct("product",new ItemStack(Items.STONE),1));
+        assertEquals(0,inv.uncertainExport("product"));
+        assertEquals(36,inv.count("product"));
         var restored=ProducerInventory.restore(layout(),()->{},access(),inv.save(access()));
-        assertEquals(64,restored.uncertainExport("product"));
-        assertEquals(100,restored.count("product"));
-        assertTrue(restored.congested(layout().channels().getFirst()));
-        assertEquals(0,restored.exportTo(new ItemStackHandler(1),()->true));
+        assertEquals(36,restored.count("product"));
+        assertEquals(0,restored.uncertainExport("product"));
+        assertEquals(36,restored.exportTo(new ItemStackHandler(1),()->true));
+        assertEquals(0,restored.count("product"));
     }
 }

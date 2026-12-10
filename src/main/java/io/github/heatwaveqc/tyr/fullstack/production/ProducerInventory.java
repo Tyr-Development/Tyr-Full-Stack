@@ -272,7 +272,9 @@ public final class ProducerInventory {
 
     /** Bounded automatic export to an already-resolved authorized adjacent receiver.
      * One legal stack per product per invocation, one receiver slot per offer.
-     * Freeze ambiguous offers rather than blindly retrying after a misbehaving receiver.
+     * Reserve the offer by removing it before executing the external insert. A known remainder
+     * returns to the buffer; an ambiguous receiver result abandons the offer rather than replaying it.
+     * Native save ordering still applies; this is not a cross-chunk transaction.
      */
     public int exportTo(IItemHandler receiver, BooleanSupplier live) {
         Objects.requireNonNull(receiver);
@@ -300,11 +302,11 @@ public final class ProducerInventory {
                         return moved;
                     }
                     if (!live.getAsBoolean()) return moved;
-                    exportPending[i]=amount;
+                    // Remove the offered stack before an external callback can save or reenter.
+                    contents.set(i,buffer.removeAccepted(amount));
                     changed.run();
                     if (!live.getAsBoolean()) {
-                        // No execute was attempted, so this marker can be safely cleared.
-                        exportPending[i]=0;
+                        contents.set(i,buffer);
                         changed.run();
                         return moved;
                     }
@@ -312,11 +314,10 @@ public final class ProducerInventory {
                     try {
                         accepted=accepted(offered,receiver.insertItem(dest,offered.copy(),false));
                     } catch (RuntimeException uncertain) {
-                        // The original count stays quarantined; no extraction or new append until reconciliation.
+                        // No trustworthy remainder. Prefer loss of the bounded offer to duplication.
                         return moved;
                     }
                     contents.set(i,buffer.removeAccepted(accepted));
-                    exportPending[i]=0;
                     changed.run();
                     moved+=accepted;
                     break;
