@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -27,6 +26,8 @@ public abstract class ProducerBlockEntity extends BlockEntity {
     private final ProducerTopology topology;
     private ProducerRuntime runtime;
     private boolean ticking;
+    // Preserve incompatible data verbatim. Never run or expose a replacement empty inventory.
+    private ProducerRuntime.BlockLoad blockLoad;
 
     protected ProducerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ProducerTopology topology) {
         super(type,pos,state);
@@ -39,10 +40,21 @@ public abstract class ProducerBlockEntity extends BlockEntity {
     protected Object configurationIdentity() { return null; }
     protected final ProducerRuntime.DiagnosticSnapshot diagnosticSnapshot() { return runtime.diagnosticSnapshot(); }
     /** Removal/drop handling must not interrupt an active cycle or ambiguous export. */
-    protected final boolean hasUnsettledState() { return ticking || runtime.hasUnsettledState(); }
+    protected final boolean hasUnsettledState() { return ticking || quarantined() || runtime.hasUnsettledState(); }
+    protected final boolean quarantined() { return blockLoad!=null && blockLoad.quarantined(); }
+
+    /** Future native break handler: verify permission, seal, remove block, then deliver exact payload.
+     * If removal fails before delivery, cancel. No public break/drop registration yet.
+     */
+    protected final java.util.Optional<CompoundTag> beginRemoval(HolderLookup.Provider registries,BooleanSupplier authorized) {
+        if(!live() || hasUnsettledState() || !authorized.getAsBoolean() || !live() || hasUnsettledState())
+            return java.util.Optional.empty();
+        return runtime.inventory().sealForRemoval(registries);
+    }
+    protected final void cancelRemoval() { runtime.inventory().cancelRemoval(); }
     protected final boolean live() {
         Level current=getLevel();
-        return current!=null && !current.isClientSide && !isRemoved()
+        return !quarantined() && !runtime.inventory().sealedForRemoval() && current!=null && !current.isClientSide && !isRemoved()
             && current.hasChunkAt(getBlockPos()) && current.getBlockEntity(getBlockPos())==this;
     }
 
@@ -84,7 +96,7 @@ public abstract class ProducerBlockEntity extends BlockEntity {
         var captured=runtime;
         try {
             var identity=configurationIdentity();
-            if(identity!=null) captured.observeConfiguration(identity);
+            captured.prepare(environment,identity);
             if (!captured.boundaryNext(interval)) return captured.tick(interval,maxUnits,environment,random);
             exportProducts(authorizedTarget);
             if (!live() || runtime!=captured) return new ProducerRuntime.TickResult(false,0);
@@ -104,17 +116,13 @@ public abstract class ProducerBlockEntity extends BlockEntity {
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag,registries);
-        tag.put("producer_runtime",runtime.save(registries));
+        if(blockLoad!=null && blockLoad.quarantined()) blockLoad.write(tag,registries);
+        else tag.put("producer_runtime",runtime.save(registries));
     }
 
     @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag,registries);
-        if (tag.contains("producer_runtime")) {
-            if (!tag.contains("producer_runtime",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer runtime");
-            runtime=ProducerRuntime.restore(topology,this::setChanged,registries,tag.getCompound("producer_runtime"));
-        } else if (tag.contains("producer_inventory")) {
-            if (!tag.contains("producer_inventory",Tag.TAG_COMPOUND)) throw new IllegalArgumentException("Invalid producer inventory");
-            runtime=ProducerRuntime.fromInventory(topology,this::setChanged,registries,tag.getCompound("producer_inventory"));
-        } else runtime=new ProducerRuntime(topology,this::setChanged);
+        blockLoad=ProducerRuntime.loadBlock(topology,this::setChanged,registries,tag);
+        runtime=blockLoad.runtime();
     }
 }

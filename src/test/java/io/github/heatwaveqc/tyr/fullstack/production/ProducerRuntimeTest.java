@@ -69,11 +69,11 @@ class ProducerRuntimeTest {
         var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
         var world=new World();
         ticks(runtime,world,99,100);
-        assertEquals(0,world.jobs);
+        assertEquals(2,world.jobs); // initial internal readiness only
         assertEquals(0,world.discoveries);
         assertEquals(0,world.debits);
         ticks(runtime,world,1,100);
-        assertEquals(2,world.jobs);
+        assertEquals(4,world.jobs);
         assertEquals(2,world.discoveries);
         assertEquals(3,runtime.inventory().count("ns_primary"));
     }
@@ -90,7 +90,7 @@ class ProducerRuntimeTest {
         ticks(runtime,world,99,100);
         assertTrue(menu.insertItem(topology.index("ew_a"),stack,true).isEmpty());
         assertEquals(99,runtime.cycle().elapsed());
-        assertEquals(0,world.jobs);
+        assertEquals(4,world.jobs); // initialization + actual input change; simulation is inert
         ticks(runtime,world,1,100);
         assertEquals(3,runtime.inventory().count("ns_primary"));
         assertEquals(3,runtime.inventory().count("ew_primary"));
@@ -189,11 +189,13 @@ class ProducerRuntimeTest {
         };
         world.paid=true;
         world.balance=0;
+        runtime.prepare(world);
         var before=runtime.diagnosticSnapshot();
-        assertEquals(0,before.runningChannels());
+        assertEquals(1,before.runningChannels());
+        assertTrue(runtime.clockRunning());
         ticks(runtime,world,99,100);
         assertEquals(before,runtime.diagnosticSnapshot());
-        assertEquals(0,world.jobs);
+        assertEquals(1,world.jobs);
         ticks(runtime,world,1,100);
         var starved=runtime.diagnosticSnapshot();
         assertEquals(1,starved.runningChannels());
@@ -204,9 +206,10 @@ class ProducerRuntimeTest {
         assertEquals(1,runtime.diagnosticSnapshot().warningTicksRemaining());
         ticks(runtime,world,1,100);
         assertEquals(0,runtime.diagnosticSnapshot().warningTicksRemaining());
-        assertEquals(1,world.jobs);
+        assertEquals(2,world.jobs);
         runtime.configurationChanged();
         assertEquals(before,runtime.diagnosticSnapshot());
+        assertEquals(3,world.jobs);
     }
 
     @Test void noHarvestableOutputIsDiagnosedWithoutSpendingForVirtualOnlyTool() {
@@ -222,6 +225,8 @@ class ProducerRuntimeTest {
         var diagnostic=runtime.diagnosticSnapshot();
         assertEquals(0,diagnostic.runningChannels());
         assertEquals(0,world.debits);
+        assertFalse(runtime.clockRunning());
+        assertEquals(0,runtime.cycle().elapsed());
         assertEquals(ProducerRuntime.Readiness.HARVEST_BLOCKED,diagnostic.channels().get("ns").readiness());
         assertEquals(Set.of("ns_primary"),diagnostic.channels().get("ns").harvestBlockedSlots());
         assertEquals(ProducerRuntime.CycleOutcome.NOT_RUN,diagnostic.channels().get("ns").outcome());
@@ -237,11 +242,11 @@ class ProducerRuntimeTest {
         assertEquals(99,runtime.cycle().elapsed());
         runtime.observeConfiguration(new Object());
         assertEquals(0,runtime.cycle().elapsed());
-        assertEquals(0,world.jobs);
+        assertEquals(4,world.jobs);
         ticks(runtime,world,99,100);
-        assertEquals(0,world.jobs);
+        assertEquals(4,world.jobs);
         ticks(runtime,world,1,100);
-        assertEquals(2,world.jobs);
+        assertEquals(6,world.jobs);
     }
     @Test void outputCongestionAndShortPaymentAreNotEnergyWarnings() {
         var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
@@ -256,5 +261,71 @@ class ProducerRuntimeTest {
         assertEquals(0,diagnostic.warningTicksRemaining());
         assertEquals(1,world.debits);
         assertEquals(0,runtime.inventory().count("ew_primary"));
+    }
+    @Test void inputEventsWakeAndStopClockWithoutWaitingForBoundary() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel channel) {
+                jobs++;
+                return runtime.inventory().count("ns_a")>0
+                    ? Optional.of(new ProducerRuntime.Job("input",30,recipe(true),
+                        Map.of(COBBLE.item(),channel.outputs().getFirst()),Map.of(),VirtualWear.NONE))
+                    : Optional.empty();
+            }
+        };
+        world.balance=0;
+        var menu=runtime.inventory().manualView(()->true,(s,i)->true);
+        ticks(runtime,world,200,100);
+        assertFalse(runtime.clockRunning());
+        assertEquals(2,world.jobs);
+        assertEquals(0,runtime.cycle().elapsed());
+        var stone=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
+        int slot=topology.index("ns_a");
+        menu.insertItem(slot,stone,true);
+        assertFalse(runtime.clockRunning());
+        assertEquals(2,world.jobs);
+        menu.insertItem(slot,stone,false);
+        assertTrue(runtime.clockRunning());
+        assertEquals(2,runtime.diagnosticSnapshot().runningChannels());
+        assertEquals(4,world.jobs);
+        assertEquals(0,world.discoveries);
+        ticks(runtime,world,99,100);
+        assertEquals(4,world.jobs);
+        assertEquals(0,world.discoveries);
+        menu.extractItem(slot,1,false);
+        assertFalse(runtime.clockRunning());
+        assertEquals(0,runtime.cycle().elapsed());
+        assertEquals(6,world.jobs);
+        ticks(runtime,world,100,100);
+        assertEquals(6,world.jobs);
+        assertEquals(0,world.discoveries);
+    }
+    @Test void incompatibleBlockPayloadSurvivesQuarantineSaveAndRecovery() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        runtime.inventory().appendPaidProduct("ns_primary",new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE),2048);
+        var good=runtime.save(access());
+        var damaged=good.copy();
+        damaged.getCompound("channels").getCompound("ns").putString("wiring","different");
+        var outer=new net.minecraft.nbt.CompoundTag();
+        outer.put("producer_runtime",damaged);
+        var load=ProducerRuntime.loadBlock(topology,()->{},access(),outer);
+        assertTrue(load.quarantined());
+        var saved=new net.minecraft.nbt.CompoundTag();
+        load.write(saved,access());
+        assertEquals(outer,saved);
+        assertEquals(2048,saved.getCompound("producer_runtime").getCompound("inventory")
+            .getCompound("slots").getCompound("ns_primary").getLong("count"));
+        outer.putString("producer_runtime","invalid payload");
+        var malformed=ProducerRuntime.loadBlock(topology,()->{},access(),outer);
+        assertTrue(malformed.quarantined());
+        var copied=new net.minecraft.nbt.CompoundTag();
+        malformed.write(copied,access());
+        assertEquals(outer,copied);
+        outer.put("producer_runtime",good);
+        var recovered=ProducerRuntime.loadBlock(topology,()->{},access(),outer);
+        assertFalse(recovered.quarantined());
+        assertEquals(2048,recovered.runtime().inventory().count("ns_primary"));
     }
 }

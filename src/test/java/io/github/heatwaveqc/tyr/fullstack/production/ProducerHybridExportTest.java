@@ -100,7 +100,7 @@ class ProducerHybridExportTest {
         assertEquals(0,inv.uncertainExport("product"));
     }
 
-    @Test void uncertainExportIsQuarantinedAcrossReloadAndCannotReenter() {
+    @Test void uncertainExportAbandonsOnlyOfferedStackAndCannotReenter() {
         var inv=new ProducerInventory(layout(),()->{});
         inv.appendPaidProduct("product",new ItemStack(Items.STONE),100);
         var source=inv.view(Direction.UP,()->true,(s,i)->true);
@@ -112,13 +112,33 @@ class ProducerHybridExportTest {
             }
         };
         assertEquals(0,inv.exportTo(receiver,()->true));
-        assertEquals(64,inv.uncertainExport("product"));
-        assertTrue(source.extractItem(1,64,false).isEmpty());
-        assertFalse(inv.appendPaidProduct("product",new ItemStack(Items.STONE),1));
+        assertEquals(0,inv.uncertainExport("product"));
+        assertEquals(36,inv.count("product"));
         var restored=ProducerInventory.restore(layout(),()->{},access(),inv.save(access()));
-        assertEquals(64,restored.uncertainExport("product"));
-        assertEquals(100,restored.count("product"));
-        assertTrue(restored.congested(layout().channels().getFirst()));
-        assertEquals(0,restored.exportTo(new ItemStackHandler(1),()->true));
+        assertEquals(36,restored.count("product"));
+        assertEquals(0,restored.uncertainExport("product"));
+        assertEquals(36,restored.exportTo(new ItemStackHandler(1),()->true));
+        assertEquals(0,restored.count("product"));
+    }
+    @Test void removalHandoffPreservesBulkAndFluidAndSealsOldViews() {
+        var layout=layout();
+        var inv=new ProducerInventory(layout,()->{});
+        inv.appendPaidProduct("product",new ItemStack(Items.STONE),2048);
+        var fluid=inv.manualFluidView("socket",()->true,(s,f)->true);
+        assertEquals(1000,fluid.fill(new FluidStack(Fluids.WATER,1000),FluidAction.EXECUTE));
+        var output=inv.view(Direction.UP,()->true,(s,i)->true);
+        var snapshot=inv.sealForRemoval(access()).orElseThrow();
+        assertTrue(inv.sealForRemoval(access()).isEmpty());
+        assertTrue(output.extractItem(1,64,false).isEmpty());
+        assertTrue(fluid.drain(1000,FluidAction.EXECUTE).isEmpty());
+        assertEquals(0,inv.exportTo(new ItemStackHandler(1),()->true));
+        assertFalse(inv.appendPaidProduct("product",new ItemStack(Items.STONE),1));
+        var restored=ProducerInventory.restore(layout,()->{},access(),snapshot);
+        assertEquals(2048,restored.count("product"));
+        assertEquals(1000,restored.socketFluid("socket").getAmount());
+        // Abort before any payload delivery restores access without losing the original state.
+        inv.cancelRemoval();
+        assertEquals(64,output.extractItem(1,64,false).getCount());
+        assertEquals(1984,inv.count("product"));
     }
 }
