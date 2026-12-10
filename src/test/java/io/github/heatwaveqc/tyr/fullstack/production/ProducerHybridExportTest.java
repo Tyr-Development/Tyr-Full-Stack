@@ -141,4 +141,58 @@ class ProducerHybridExportTest {
         assertEquals(64,output.extractItem(1,64,false).getCount());
         assertEquals(1984,inv.count("product"));
     }
+    @Test void removalOnlyReleasesPayloadAfterVerifiedSourceAbsence() {
+        var inv=new ProducerInventory(layout(),()->{});
+        inv.appendPaidProduct("product",new ItemStack(Items.STONE),100);
+        var present=new AtomicBoolean(true);
+        var output=inv.view(Direction.UP,()->true,(s,i)->true);
+        assertTrue(inv.removeForRecovery(access(),()->false,present::get,()->!present.get()).isEmpty());
+        assertEquals(100,inv.count("product"));
+        assertFalse(inv.sealedForRemoval());
+        assertTrue(inv.removeForRecovery(access(),()->true,present::get,()->!present.get()).isEmpty());
+        assertFalse(inv.sealedForRemoval());
+        var payload=inv.removeForRecovery(access(),()->{
+            assertTrue(output.extractItem(1,64,false).isEmpty());
+            present.set(false);
+            return true;
+        },present::get,()->!present.get()).orElseThrow();
+        assertTrue(inv.sealedForRemoval());
+        assertEquals(100,ProducerInventory.restore(layout(),()->{},access(),payload).count("product"));
+        assertTrue(inv.removeForRecovery(access(),()->true,present::get,()->!present.get()).isEmpty());
+    }
+
+    @Test void uncertainRemovalNeverReleasesPayloadOrReopensMissingSource() {
+        var inv=new ProducerInventory(layout(),()->{});
+        inv.appendPaidProduct("product",new ItemStack(Items.STONE),64);
+        var present=new AtomicBoolean(true);
+        assertTrue(inv.removeForRecovery(access(),()->{
+            present.set(false);
+            throw new IllegalStateException("unknown removal effect");
+        },present::get,()->!present.get()).isEmpty());
+        assertTrue(inv.sealedForRemoval());
+        assertEquals(64,inv.count("product"));
+    }
+
+    @Test void migrationPreservesStableSlotsAndRefusesOccupiedRemoval() {
+        var source=layout();
+        var inv=new ProducerInventory(source,()->{});
+        inv.appendPaidProduct("product",new ItemStack(Items.STONE),150);
+        inv.manualFluidView("socket",()->true,(s,f)->true).fill(new FluidStack(Fluids.WATER,1000),FluidAction.EXECUTE);
+        var reduced=new ProducerTopology(List.of(
+            new Slot("socket",Role.SOCKET,1,Set.of(),Set.of(),new FluidPort(250,Set.of(),Set.of())),
+            new Slot("product",Role.PRODUCT,64,Set.of(),Set.of(Face.UP)),
+            new Slot("extra",Role.PRODUCT,2048,Set.of(),Set.of(Face.UP))),
+            List.of(new Channel("channel",List.of("socket"),null,null,List.of("product","extra"))),Face.UP);
+        var mapped=inv.migrate(reduced,()->{},access());
+        assertEquals(150,mapped.count("product"));
+        assertEquals(1000,mapped.socketFluid("socket").getAmount());
+        assertEquals(0,mapped.count("extra"));
+        var renamed=new ProducerTopology(List.of(
+            new Slot("socket",Role.SOCKET,1,Set.of(),Set.of(),new FluidPort(1000,Set.of(),Set.of())),
+            new Slot("other",Role.PRODUCT,2048,Set.of(),Set.of(Face.UP))),
+            List.of(new Channel("channel",List.of("socket"),null,null,List.of("other"))),Face.UP);
+        assertThrows(IllegalArgumentException.class,()->inv.migrate(renamed,()->{},access()));
+        assertEquals(150,inv.count("product"));
+        assertEquals(1000,inv.socketFluid("socket").getAmount());
+    }
 }

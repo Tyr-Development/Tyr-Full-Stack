@@ -60,14 +60,21 @@ public final class ProducerInventory {
         if(!sourcePresent.getAsBoolean()) return Optional.empty();
         var payload=sealForRemoval(registries);
         if(payload.isEmpty()) return Optional.empty();
+        boolean delivered=false;
         try {
-            if(sourcePresent.getAsBoolean() && remove.getAsBoolean() && sourceAbsent.getAsBoolean())
+            if(sourcePresent.getAsBoolean() && remove.getAsBoolean()
+                && sourceAbsent.getAsBoolean() && !sourcePresent.getAsBoolean()) {
+                delivered=true;
                 return payload;
+            }
         } catch(RuntimeException uncertain) {
             // No payload on uncertain world effects.
         } finally {
             // If absence is uncertain, remain sealed rather than make another delivery possible.
-            if(sourcePresent.getAsBoolean()) cancelRemoval();
+            if(!delivered) {
+                try { if(sourcePresent.getAsBoolean()) cancelRemoval(); }
+                catch(RuntimeException uncertainPresence) { /* remain sealed */ }
+            }
         }
         return Optional.empty();
     }

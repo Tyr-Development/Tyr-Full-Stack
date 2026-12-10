@@ -328,4 +328,28 @@ class ProducerRuntimeTest {
         assertFalse(recovered.quarantined());
         assertEquals(2048,recovered.runtime().inventory().count("ns_primary"));
     }
+    @Test void knownOriginalLayoutRecoversQuarantinedRewiredChannelsWithoutBankedWork() {
+        var original=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(original,()->{});
+        ticks(runtime,new World(),100,100);
+        var channels=new ArrayList<>(original.channels());
+        var ns=channels.getFirst();
+        channels.set(0,new Channel("ns",ns.sockets().reversed(),ns.modifier(),ns.tool(),ns.outputs()));
+        var target=new ProducerTopology(original.slots(),channels,original.exportFace(),original.baselineTools());
+        var outer=new net.minecraft.nbt.CompoundTag();
+        outer.put("producer_runtime",runtime.save(access()));
+        var quarantined=ProducerRuntime.loadBlock(target,()->{},access(),outer);
+        assertTrue(quarantined.quarantined());
+        assertThrows(IllegalArgumentException.class,()->quarantined.recover(target,target,()->{},access()));
+        var recovered=quarantined.recover(original,target,()->{},access());
+        assertFalse(recovered.quarantined());
+        assertEquals(3,recovered.runtime().inventory().count("ns_primary"));
+        assertEquals(3,recovered.runtime().inventory().count("ew_primary"));
+        assertEquals(0,recovered.runtime().cycle().elapsed());
+        assertEquals(0,recovered.runtime().cycle().channels().getFirst().ticks());
+        ticks(recovered.runtime(),new World(),99,100);
+        assertEquals(3,recovered.runtime().inventory().count("ns_primary"));
+        ticks(recovered.runtime(),new World(),1,100);
+        assertEquals(6,recovered.runtime().inventory().count("ns_primary"));
+    }
 }
