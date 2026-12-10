@@ -6,9 +6,13 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerRecipeDefini
 import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 
 /** One immutable topology/recipe snapshot; no dangling or structurally impossible definitions. */
-public record ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes) {
+public record ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes, List<GeologicalReaction> geology) {
     public static final ProducerDefinitions EMPTY=new ProducerDefinitions(Map.of(),new ProducerRecipeCatalog(List.of()));
+    public ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes) {
+        this(topologies,recipes,List.of());
+    }
     public ProducerDefinitions {
+        geology=List.copyOf(geology);
         Objects.requireNonNull(recipes);
         var layouts=new HashMap<>(topologies);
         var minimums=new HashMap<ResourceLocation,Map<String,Integer>>();
