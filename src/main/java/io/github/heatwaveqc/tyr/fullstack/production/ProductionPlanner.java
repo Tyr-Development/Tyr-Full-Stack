@@ -41,7 +41,7 @@ public final class ProductionPlanner {
         }
     }
 
-    /** Bound outcome and independent rolls. Persist this intent across retries, never reroll it. */
+    /** Bound outcome and independent rolls for a synchronous attempt; never reroll it. */
     public record Plan(int optionIndex, Outcome outcome, List<Allocation> allocations,int physicalDamage) {
         public Plan(int optionIndex,Outcome outcome,List<Allocation> allocations) {
             this(optionIndex,outcome,allocations,0);
@@ -51,10 +51,10 @@ public final class ProductionPlanner {
             if (optionIndex < 0) throw new IllegalArgumentException("Invalid payment option");
             Objects.requireNonNull(outcome);
             allocations = List.copyOf(allocations);
-            Set<ResourceKey> unique = new HashSet<>();
+            var unique = new LinkedHashMap<String,Set<ResourceKey>>();
             for (Allocation allocation : allocations)
-                if (!unique.add(allocation.resource()))
-                    throw new IllegalArgumentException("Duplicate resource allocation");
+                if (!unique.computeIfAbsent(allocation.reservoirId(),id->new HashSet<>()).add(allocation.resource()))
+                    throw new IllegalArgumentException("Duplicate backing resource allocation");
         }
     }
 
@@ -150,16 +150,16 @@ public final class ProductionPlanner {
     }
 
     /** Repair rates are alternatives. Reserve mandatory presence first; buy whole wear points
-     * from nearest eligible source, retaining one backing reservoir per resource per attempt.
+     * from nearest eligible sources, without combining fractional remainders.
      * Unfunded points become physical damage, never a second random roll.
      */
     private static int coverWear(List<Allocation> allocations,List<Reservoir> sorted,Map<ResourceKey,Long> rates,int damage) {
         var keys=rates.keySet().stream().sorted(Comparator.comparing(ResourceKey::id)).toList();
         for(var source:sorted) for(var key:keys) {
             int existing=-1;
-            for(int i=0;i<allocations.size();i++) if(allocations.get(i).resource().equals(key)) { existing=i; break; }
+            for(int i=0;i<allocations.size();i++)
+                if(allocations.get(i).resource().equals(key) && allocations.get(i).reservoirId().equals(source.id())) { existing=i; break; }
             var prior=existing<0?null:allocations.get(existing);
-            if(prior!=null && !prior.reservoirId().equals(source.id())) continue;
             long reserved=prior==null?0:prior.required();
             long available=source.available().getOrDefault(key,0L);
             long rate=rates.get(key);
@@ -179,6 +179,7 @@ public final class ProductionPlanner {
     public static boolean canPlan(ProductionRecipe recipe, List<Reservoir> reservoirs,
                                   Map<ResourceKey,Long> operatingCosts, VirtualWear wear,
                                   Predicate<Outcome> outputFits) {
+        if(wear.damagePoints()>0 && wear.costPerPoint().isEmpty()) return false;
         var sorted=ordered(reservoirs);
         var costs=maximumCosts(Map.copyOf(operatingCosts),wear);
         if (!recipe.outputs().stream().allMatch(outputFits)) return false;

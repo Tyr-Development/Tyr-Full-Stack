@@ -181,4 +181,11 @@ class ProductionPlannerTest {
         assertTrue(planAttempts(recipe(group()),List.of(),attempts,o->true,new Random(1),false).isEmpty());
         assertTrue(planAttempts(recipe(group(new Requirement(FE,1))),List.of(),attempts,o->true,new Random(1),true).isEmpty());
     }
+    @Test void repairPointsUseMultipleWholeSourcesWithoutCombiningRemainders() {
+        var attempts=Map.of(SAND.item(),new AttemptCost(true,Map.of(),new VirtualWear(3,0,Map.of(MANA,4L))));
+        var plan=planAttempts(recipe(group()),List.of(storage("near",1,MANA,5),
+            storage("far",2,MANA,7),storage("remainder",3,MANA,3)),attempts,o->true,new Random(1),true).orElseThrow();
+        assertEquals(1,plan.physicalDamage());
+        assertEquals(List.of(new Allocation("near",MANA,4,4),new Allocation("far",MANA,4,4)),plan.allocations());
+    }
 }
