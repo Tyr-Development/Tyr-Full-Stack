@@ -1,0 +1,59 @@
+package io.github.heatwaveqc.tyr.fullstack.production;
+
+import com.google.gson.JsonObject;
+import java.util.*;
+import net.minecraft.resources.ResourceLocation;
+import static io.github.heatwaveqc.tyr.fullstack.production.ProducerRecipeDefinition.*;
+import static io.github.heatwaveqc.tyr.fullstack.production.ProductionRecipe.*;
+
+/** A geological block-forming interaction, independent of world placement and producer scheduling. */
+public record GeologicalReaction(ResourceLocation id, Geometry geometry, ResourceLocation firstFluid,
+        ResourceLocation secondFluid, ResourceLocation substrate, ResourceLocation result) {
+    public enum Geometry { NATIVE_SIDE_FLOW, NATIVE_SIDE_SOURCE, NATIVE_DOWN, CUSTOM_SIDE_FLOW }
+    private static final ResourceLocation LAVA=ResourceLocation.parse("minecraft:lava");
+    public GeologicalReaction {
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(geometry);
+        Objects.requireNonNull(firstFluid);
+        Objects.requireNonNull(secondFluid);
+        Objects.requireNonNull(result);
+        // The first native registration pilot handles lava only, on a retained substrate.
+        if(geometry==Geometry.CUSTOM_SIDE_FLOW && (!firstFluid.equals(LAVA) || substrate==null))
+            throw new IllegalArgumentException("Custom flowing reaction requires lava and a substrate");
+    }
+
+    public static GeologicalReaction decode(ResourceLocation id, JsonObject json) {
+        if(!Set.of("geometry","first_fluid","second_fluid","substrate","result").containsAll(json.keySet()))
+            throw new IllegalArgumentException("Unknown geological reaction field: "+id);
+        return new GeologicalReaction(id,Geometry.valueOf(json.get("geometry").getAsString().toUpperCase(Locale.ROOT)),
+            key(json,"first_fluid"),key(json,"second_fluid"),
+            json.has("substrate")?key(json,"substrate"):null,key(json,"result"));
+    }
+    private static ResourceLocation key(JsonObject json,String field) {
+        return ResourceLocation.parse(json.get(field).getAsString());
+    }
+
+    /** Compare the actual world contact; the source and downward variants are distinct. */
+    public boolean matches(Geometry contact,ResourceLocation first,ResourceLocation second,ResourceLocation below) {
+        return geometry==contact && firstFluid.equals(first) && secondFluid.equals(second)
+            && (substrate==null || substrate.equals(below));
+    }
+
+    /** The retained-flow pilot projects only operations whose socket/harvest semantics exist.
+     * Source consumption and directional stone/Silk Touch require their own runtime support.
+     */
+    public List<ProducerRecipeDefinition> project(ResourceLocation topology) {
+        if(geometry!=Geometry.NATIVE_SIDE_FLOW && geometry!=Geometry.CUSTOM_SIDE_FLOW) return List.of();
+        var first=new Input(Kind.FLUID,firstFluid,1000);
+        var second=new Input(Kind.FLUID,secondFluid,1000);
+        var modifier=substrate==null?Input.empty():new Input(Kind.ITEM,substrate,1);
+        var production=new ProductionRecipe(List.of(new Outcome(result.toString(),1,1)),
+            List.of(new PaymentGroup(List.of())));
+        var forward=new ProducerRecipeDefinition(id,topology,List.of(first,second),modifier,
+            new Input(Kind.ANY,null,0),0,production);
+        if(first.equals(second)) return List.of(forward);
+        var reversed=ResourceLocation.fromNamespaceAndPath(id.getNamespace(),id.getPath()+"/reversed");
+        return List.of(forward,new ProducerRecipeDefinition(reversed,topology,List.of(second,first),modifier,
+            new Input(Kind.ANY,null,0),0,production));
+    }
+}
