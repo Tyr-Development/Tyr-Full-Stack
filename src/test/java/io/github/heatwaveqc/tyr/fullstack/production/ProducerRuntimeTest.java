@@ -243,4 +243,18 @@ class ProducerRuntimeTest {
         ticks(runtime,world,1,100);
         assertEquals(2,world.jobs);
     }
+    @Test void outputCongestionAndShortPaymentAreNotEnergyWarnings() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        runtime.inventory().appendPaidProduct("ns_primary",new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE),65);
+        var world=new World();
+        world.paid=true;
+        world.limit=2;
+        ticks(runtime,world,100,100);
+        var diagnostic=runtime.diagnosticSnapshot();
+        assertEquals(ProducerRuntime.CycleOutcome.OUTPUT_BLOCKED,diagnostic.channels().get("ns").outcome());
+        assertEquals(ProducerRuntime.CycleOutcome.PAYMENT_FAILED,diagnostic.channels().get("ew").outcome());
+        assertEquals(0,diagnostic.warningTicksRemaining());
+        assertEquals(1,world.debits);
+        assertEquals(0,runtime.inventory().count("ew_primary"));
+    }
 }
