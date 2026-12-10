@@ -16,6 +16,7 @@ import static io.github.heatwaveqc.tyr.fullstack.production.GeologicalReaction.G
 
 /** Native lava contact adapter for explicitly configured retained-flow reactions; no world tick scan. */
 public final class GeologicalWorldInteractions {
+    private static final ResourceLocation LAVA=ResourceLocation.parse("minecraft:lava");
     private GeologicalWorldInteractions() {}
     public static void register(IEventBus bus) {
         bus.addListener((FMLCommonSetupEvent event)->event.enqueueWork(()->{
@@ -30,15 +31,13 @@ public final class GeologicalWorldInteractions {
     }
 
     private static Optional<BlockState> resolve(Level level,BlockPos pos,BlockPos neighbor,FluidState fluid) {
-        if(level.isClientSide || fluid.isSource()) return Optional.empty();
-        var adjacent=level.getFluidState(neighbor);
-        if(adjacent.isEmpty()) return Optional.empty();
+        var geology=ProducerRecipeReload.definitions().geology();
+        if(geology.isEmpty() || level.isClientSide || fluid.isSource()) return Optional.empty();
+        if(level.getFluidState(neighbor).getFluidType()!=NeoForgeMod.LAVA_TYPE.value()) return Optional.empty();
         var below=BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.below()).getBlock());
         GeologicalReaction selected=null;
-        for(var reaction:ProducerRecipeReload.definitions().geology()) {
-            if(reaction.geometry()!=CUSTOM_SIDE_FLOW || !reaction.substrate().equals(below)) continue;
-            var other=BuiltInRegistries.FLUID.getOptional(reaction.secondFluid());
-            if(other.isEmpty() || other.orElseThrow().getFluidType()!=adjacent.getFluidType()) continue;
+        for(var reaction:geology) {
+            if(!reaction.matches(CUSTOM_SIDE_FLOW,LAVA,LAVA,below)) continue;
             // A conflicting pair has no unambiguous result.
             if(selected!=null) return Optional.empty();
             selected=reaction;
