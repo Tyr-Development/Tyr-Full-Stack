@@ -67,8 +67,8 @@ public final class StationaryMagicProvider {
         if(!attached.getAsBoolean() || !access.allowed(pos,family.resource()) || !attached.getAsBoolean()) return List.of();
         var binding=family.bind().apply(tile,access);
         BooleanSupplier permitted=()->attached.getAsBoolean() && access.allowed(pos,family.resource())
-            && attached.getAsBoolean() && binding.nativeAllowed().getAsBoolean()
-            && attached.getAsBoolean();
+            && attached.getAsBoolean() && (family!=MAHOU_FAMILY || signalNeighborhoodLoaded(level,pos))
+            && binding.nativeAllowed().getAsBoolean() && attached.getAsBoolean();
         if(!permitted.getAsBoolean()) return List.of();
         int balance=binding.balance().getAsInt();
         if(balance<=0 || !permitted.getAsBoolean()) return List.of();
@@ -78,6 +78,13 @@ public final class StationaryMagicProvider {
         // Each whitelisted exact native tile owns its finite store; no network/wrapper aliases.
         String backing=level.dimension().location()+"/"+pos.asLong();
         return List.of(new ProviderDiscovery.Candidate(backing,family.resource(),balance,limit,source));
+    }
+
+    // Native Mahou redstone checks read neighbors. Do not invoke them at unloaded chunk edges.
+    private static boolean signalNeighborhoodLoaded(ServerLevel level,BlockPos pos) {
+        for(var direction:net.minecraft.core.Direction.values())
+            if(!level.hasChunkAt(pos.relative(direction))) return false;
+        return true;
     }
 
     private static Binding ars(BlockEntity tile,Access access) {
