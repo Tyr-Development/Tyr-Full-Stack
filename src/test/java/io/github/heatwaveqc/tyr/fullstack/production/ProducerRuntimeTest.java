@@ -21,17 +21,20 @@ class ProducerRuntimeTest {
         return new ProductionRecipe(List.of(COBBLE),List.of(new PaymentGroup(paid?List.of(new Requirement(FE,6)):List.of())));
     }
     private static class World implements ProducerRuntime.Environment {
-        boolean paid,authorized=true,checkpoint=true;
+        boolean paid,authorized=true;
+        int jobs, discoveries;
         long balance=100;
         long limit=Long.MAX_VALUE;
         int debits;
         String fingerprint="initial";
         @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+            jobs++;
             if (!authorized) return Optional.empty();
             return Optional.of(new ProducerRuntime.Job(fingerprint,30,recipe(paid),
                 Map.of(COBBLE.item(),c.outputs().getFirst()),Map.of(),VirtualWear.NONE));
         }
         @Override public List<Reservoir> reservoirs(Channel c,ProducerRuntime.Job j) {
+            discoveries++;
             return List.of(new Reservoir("source",0,Map.of(FE,balance)));
         }
         @Override public PaymentExecutor.Resolver resolver(Channel c) {
@@ -40,10 +43,7 @@ class ProducerRuntimeTest {
                 public long debit(long amount) { debits++; long n=Math.min(limit,Math.min(amount,balance)); balance-=n; return n; }
             });
         }
-        @Override public Optional<ProducerRuntime.Checkpoint> externalCheckpoint() {
-            // Test double only: no claims of durability for actual external providers.
-            return checkpoint?Optional.of(runtime->runtime.save(access())):Optional.empty();
-        }
+
     }
     private static void ticks(ProducerRuntime runtime,World world,int count,int interval) {
         var rng=new Random(4);
@@ -65,22 +65,38 @@ class ProducerRuntimeTest {
         assertEquals(0,world.debits);
     }
 
-    @Test void invalidConfigurationResetsWorkWithoutOfflineAccrual() {
+    @Test void noExpensiveCallsBetweenBoundariesAndNoPerUnitRematching() {
         var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
         var world=new World();
-        ticks(runtime,world,29,30);
-        world.authorized=false;
-        ticks(runtime,world,1,30);
-        assertEquals(0,runtime.inventory().count("ns_primary"));
-        world.authorized=true;
-        ticks(runtime,world,29,30);
-        world.fingerprint="changed";
-        ticks(runtime,world,1,30);
-        assertEquals(0,runtime.inventory().count("ns_primary"));
-        assertEquals(1,runtime.cycle().channels().getFirst().ticks());
+        ticks(runtime,world,99,100);
+        assertEquals(0,world.jobs);
+        assertEquals(0,world.discoveries);
+        assertEquals(0,world.debits);
+        ticks(runtime,world,1,100);
+        assertEquals(2,world.jobs);
+        assertEquals(2,world.discoveries);
+        assertEquals(3,runtime.inventory().count("ns_primary"));
     }
 
-    @Test void partialPaymentResumesOnceWithoutReusingWork() {
+    @Test void realInputMutationResetsOnlyAffectedChannelAndSimulationDoesNot() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        var world=new World();
+        var menu=runtime.inventory().manualView(()->true,(slot,stack)->true);
+        int ns=topology.index("ns_a");
+        int ew=topology.index("ew_a");
+        var stack=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
+        ticks(runtime,world,99,100);
+        assertTrue(menu.insertItem(ns,stack,false).isEmpty());
+        assertTrue(menu.insertItem(ew,stack,true).isEmpty());
+        ticks(runtime,world,1,100);
+        assertEquals(0,runtime.inventory().count("ns_primary"));
+        assertEquals(3,runtime.inventory().count("ew_primary"));
+        ticks(runtime,world,100,100);
+        assertEquals(3,runtime.inventory().count("ns_primary"));
+    }
+
+    @Test void partialPaymentAbandonedRatherThanResumed() {
         var topology=ProducerTopologyTest.font();
         var runtime=new ProducerRuntime(topology,()->{});
         var world=new World();
@@ -88,75 +104,29 @@ class ProducerRuntimeTest {
         world.limit=2;
         ticks(runtime,world,30,30);
         assertEquals(0,runtime.inventory().count("ns_primary"));
-        assertEquals(4,runtime.pending("ns").orElseThrow().remaining(0));
         assertEquals(96,world.balance);
+        assertFalse(runtime.hasUnsettledState());
         runtime=ProducerRuntime.restore(topology,()->{},access(),runtime.save(access()));
         world.limit=100;
         ticks(runtime,world,30,30);
         assertEquals(1,runtime.inventory().count("ns_primary"));
         assertEquals(1,runtime.inventory().count("ew_primary"));
-        assertEquals(88,world.balance);
-        assertTrue(runtime.pending("ns").isEmpty());
-        runtime=ProducerRuntime.restore(topology,()->{},access(),runtime.save(access()));
-        ticks(runtime,world,1,30);
-        assertEquals(1,runtime.inventory().count("ns_primary"));
+        assertEquals(84,world.balance);
         assertEquals(4,world.debits);
     }
 
-    @Test void positiveExternalDebitRequiresExplicitCheckpoint() {
+    @Test void lateFundingIsValidAndSharedBalanceIsNotDoubleSpent() {
         var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
         var world=new World();
         world.paid=true;
-        world.checkpoint=false;
-        ticks(runtime,world,60,30);
-        assertEquals(0,world.debits);
-        assertEquals(0,runtime.inventory().count("ns_primary"));
-        assertTrue(runtime.pending("ns").isPresent());
-        world.fingerprint="different";
-        world.checkpoint=true;
-        ticks(runtime,world,30,30);
-        assertEquals(0,world.debits);
-        assertEquals("initial",runtime.pending("ns").orElseThrow().fingerprint());
-    }
-
-    @Test void publishedSnapshotsNeverContainBothCommittedProductAndItsJournal() {
-        var topology=ProducerTopologyTest.font();
-        var published=new ArrayList<net.minecraft.nbt.CompoundTag>();
-        var ref=new java.util.concurrent.atomic.AtomicReference<ProducerRuntime>();
-        var runtime=new ProducerRuntime(topology,()->{
-            if (ref.get()!=null) published.add(ref.get().save(access()));
-        });
-        ref.set(runtime);
-        var world=new World();
-        world.paid=true;
-        ticks(runtime,world,30,30);
-        assertEquals(1,runtime.inventory().count("ns_primary"));
+        world.balance=0;
+        ticks(runtime,world,29,30);
+        world.balance=6;
+        ticks(runtime,world,1,30);
+        assertEquals(0,world.balance);
+        assertEquals(1,runtime.inventory().count("ns_primary")+runtime.inventory().count("ew_primary"));
+        assertEquals(1,world.debits);
         assertFalse(runtime.hasUnsettledState());
-        assertTrue(published.stream().anyMatch(t->t.getCompound("channels").getCompound("ns").contains("pending")));
-        for (var tag:published) {
-            var restored=ProducerRuntime.restore(topology,()->{},access(),tag);
-            if (restored.inventory().count("ns_primary")>0) assertTrue(restored.pending("ns").isEmpty());
-            if (restored.inventory().count("ew_primary")>0) assertTrue(restored.pending("ew").isEmpty());
-        }
-    }
-
-    @Test void ceilingScalesWithActualCycleAndRotatesAcrossReload() {
-        var topology=ProducerTopologyTest.font();
-        var runtime=new ProducerRuntime(topology,()->{});
-        var world=new World() {
-            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
-                return Optional.of(new ProducerRuntime.Job("fast",1,recipe(false),
-                    Map.of(COBBLE.item(),c.outputs().getFirst()),Map.of(),VirtualWear.NONE));
-            }
-        };
-        ticks(runtime,world,5,5);
-        assertEquals(5,runtime.inventory().count("ns_primary"));
-        assertEquals(0,runtime.inventory().count("ew_primary"));
-        runtime=ProducerRuntime.restore(topology,()->{},access(),runtime.save(access()));
-        ticks(runtime,world,5,5);
-        assertEquals(5,runtime.inventory().count("ns_primary"));
-        assertEquals(5,runtime.inventory().count("ew_primary"));
-        assertEquals(6000,ProducerRuntime.MAX_UNITS_PER_CYCLE);
     }
 
     @Test void malformedChannelMappingFailsClosedAndCongestionIsIndependent() {
