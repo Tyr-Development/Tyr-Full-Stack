@@ -30,74 +30,33 @@ public final class NativePaymentSources {
 
     public static Source fluid(IFluidHandler handler, FluidStack fluid, BooleanSupplier live) {
         Objects.requireNonNull(handler);
-        Objects.requireNonNull(fluid);
-        Objects.requireNonNull(live);
-        if (fluid.isEmpty()) throw new IllegalArgumentException("Missing fluid identity");
-        var identity = fluid.copyWithAmount(1);
+        return fluid(()->handler,fluid,live);
+    }
+
+    /** Trust the standard typed drain contract, not a particular tank layout. */
+    static Source fluid(java.util.function.Supplier<IFluidHandler> resolve,FluidStack fluid,BooleanSupplier live) {
+        Objects.requireNonNull(resolve); Objects.requireNonNull(fluid); Objects.requireNonNull(live);
+        if(fluid.isEmpty()) throw new IllegalArgumentException("Missing fluid identity");
+        var identity=fluid.copyWithAmount(1);
         return new Source() {
-            private long transfer(long requested, IFluidHandler.FluidAction action) {
-                int amount = nativeAmount(requested);
-                if (!live.getAsBoolean()) return 0;
-                var response = handler.drain(identity.copyWithAmount(amount), action);
-                if (response.isEmpty()) return 0;
-                if (!FluidStack.isSameFluidSameComponents(identity, response))
+            private long transfer(long requested,IFluidHandler.FluidAction action) {
+                int amount=nativeAmount(requested);
+                if(!live.getAsBoolean()) return 0;
+                var handler=resolve.get();
+                if(handler==null || !live.getAsBoolean()) return 0;
+                var response=handler.drain(identity.copyWithAmount(amount),action);
+                if(response.isEmpty()) return 0;
+                if(!FluidStack.isSameFluidSameComponents(identity,response))
                     throw new IllegalStateException("Wrong fluid returned by native provider");
                 return checked(response.getAmount(),amount);
             }
-            @Override public long available(long requested) {
-                return transfer(requested,IFluidHandler.FluidAction.SIMULATE);
-            }
-            @Override public long debit(long requested) {
-                return transfer(requested,IFluidHandler.FluidAction.EXECUTE);
-            }
-        };
-    }
-
-    /** Reuse typed fluid payment for a verified local single tank. Confirm the real balance
-     * delta as well as the native drain receipt; never call execute for a known short quote.
-     */
-    static Source localFluid(IFluidHandler handler,FluidStack fluid,BooleanSupplier live) {
-        return stationaryFluid(handler,fluid,0,1,live);
-    }
-
-    /** A single unambiguous fluid compartment on an authorized finite backing. */
-    static Source stationaryFluid(IFluidHandler handler,FluidStack fluid,int tank,int tanks,BooleanSupplier live) {
-        if(tanks<1 || tanks>64 || tank<0 || tank>=tanks) throw new IllegalArgumentException("Invalid fluid compartment");
-        var identity=fluid.copyWithAmount(1);
-        var delegate=fluid(handler,identity,live);
-        java.util.function.IntSupplier balance=()->{
-            if(handler.getTanks()!=tanks) throw new IllegalStateException("Local tank shape changed");
-            for(int i=0;i<tanks;i++) if(i!=tank) {
-                var other=handler.getFluidInTank(i);
-                if(!other.isEmpty() && other.getFluid()==identity.getFluid())
-                    throw new IllegalStateException("Ambiguous fluid compartments");
-            }
-            var held=handler.getFluidInTank(tank);
-            if(held.isEmpty()) return 0;
-            if(!FluidStack.isSameFluidSameComponents(identity,held))
-                throw new IllegalStateException("Local tank fluid identity changed");
-            return held.getAmount();
-        };
-        return new Source() {
             public long available(long requested) {
-                int amount=nativeAmount(requested);
-                if(!live.getAsBoolean()) return 0;
-                int before=balance.getAsInt();
-                if(!live.getAsBoolean() || before==0) return 0;
-                long quote=delegate.available(Math.min(amount,before));
-                if(!live.getAsBoolean()) return 0;
-                if(balance.getAsInt()!=before) throw new IllegalStateException("Fluid simulation mutated storage");
-                return live.getAsBoolean()?quote:0;
+                long amount=transfer(requested,IFluidHandler.FluidAction.SIMULATE);
+                return live.getAsBoolean()?amount:0;
             }
             public long debit(long requested) {
-                int amount=nativeAmount(requested);
-                if(available(amount)!=amount || !live.getAsBoolean()) return 0;
-                int before=balance.getAsInt();
-                if(before<amount || !live.getAsBoolean()) return 0;
-                long receipt=delegate.debit(amount);
-                if((long)before-balance.getAsInt()!=receipt)
-                    throw new IllegalStateException("Fluid debit receipt disagrees with measured balance");
-                return receipt;
+                if(available(requested)!=requested || !live.getAsBoolean()) return 0;
+                return transfer(requested,IFluidHandler.FluidAction.EXECUTE);
             }
         };
     }

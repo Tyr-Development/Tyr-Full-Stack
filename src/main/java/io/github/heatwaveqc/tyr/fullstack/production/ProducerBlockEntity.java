@@ -142,6 +142,10 @@ public abstract class ProducerBlockEntity extends BlockEntity {
                     return environment.reservoirs(channel,job);
                 }
                 public PaymentExecutor.Resolver resolver(ProducerTopology.Channel channel) { return environment.resolver(channel); }
+                public java.util.List<ProductionPlanner.Reservoir> afterPayment(
+                        java.util.List<ProductionPlanner.Reservoir> previous,ProductionPlanner.Plan plan) {
+                    return environment.afterPayment(previous,plan);
+                }
                 public void beginBoundary() { environment.beginBoundary(); }
                 public void endBoundary() { environment.endBoundary(); }
                 public boolean live() { return ProducerBlockEntity.this.live() && runtime==captured

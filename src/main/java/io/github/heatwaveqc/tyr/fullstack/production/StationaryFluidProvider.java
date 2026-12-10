@@ -43,35 +43,24 @@ public final class StationaryFluidProvider implements ProviderDiscovery.Provider
             throw new IllegalArgumentException("Invalid fluid whitelist");
     }
 
-    record FluidQuote(ResourceKey resource,int tank,int tanks,FluidStack fluid) {}
-    static ResourceKey key(FluidStack stack) {
-        return new ResourceKey("fluid:"+BuiltInRegistries.FLUID.getKey(stack.getFluid()));
+    /** Resolve exact registry identity; absent optional fluids are simply unavailable. */
+    static List<ResourceKey> orderedResources(Set<ResourceKey> whitelist) {
+        return whitelist.stream().sorted(Comparator.comparing(ResourceKey::id)).toList();
     }
 
-    /** Native typed drain cannot target an index; exclude ambiguous same-fluid compartments. */
-    static List<FluidQuote> quotes(IFluidHandler handler,Set<ResourceKey> whitelist) {
-        int count=handler.getTanks();
-        if(count<1 || count>64) return List.of();
-        var found=new LinkedHashMap<ResourceKey,FluidQuote>();
-        var ambiguous=new HashSet<ResourceKey>();
-        for(int i=0;i<count;i++) {
-            var fluid=handler.getFluidInTank(i).copy();
-            if(fluid.isEmpty()) continue;
-            var key=key(fluid);
-            if(!whitelist.contains(key)) continue;
-            if(found.putIfAbsent(key,new FluidQuote(key,i,count,fluid))!=null) ambiguous.add(key);
-        }
-        ambiguous.forEach(found::remove);
-        return List.copyOf(found.values());
+    static Optional<FluidStack> fluidIdentity(ResourceKey resource) {
+        if(!resource.id().startsWith("fluid:")) return Optional.empty();
+        return BuiltInRegistries.FLUID.getOptional(net.minecraft.resources.ResourceLocation.parse(resource.id().substring(6)))
+            .filter(f->f!=net.minecraft.world.level.material.Fluids.EMPTY).map(f->new FluidStack(f,1));
     }
 
     @Override public List<ProviderDiscovery.Candidate> at(BlockPos pos) {
         if(!ownerLive.getAsBoolean() || !level.hasChunkAt(pos)) return List.of();
         var block=level.getBlockState(pos).getBlock();
         var tile=level.getBlockEntity(pos);
-        if(tile==null) return List.of();
         BooleanSupplier attached=()->ownerLive.getAsBoolean() && level.hasChunkAt(pos)
-            && level.getBlockState(pos).getBlock()==block && level.getBlockEntity(pos)==tile && !tile.isRemoved();
+            && level.getBlockState(pos).getBlock()==block && level.getBlockEntity(pos)==tile
+            && (tile==null || !tile.isRemoved());
         var candidates=new ArrayList<ProviderDiscovery.Candidate>();
         var seen=new HashSet<List<String>>();
         for(var side:Direction.values()) {
@@ -79,8 +68,9 @@ public final class StationaryFluidProvider implements ProviderDiscovery.Provider
             if(!sideAllowed.getAsBoolean()) continue;
             var handler=level.getCapability(Capabilities.FluidHandler.BLOCK,pos,side);
             if(handler==null || !sideAllowed.getAsBoolean()) continue;
-            for(var quote:quotes(handler,whitelist)) {
-                var resource=quote.resource();
+            for(var resource:orderedResources(whitelist)) {
+                var fluid=fluidIdentity(resource);
+                if(fluid.isEmpty()) continue;
                 BooleanSupplier permitted=()->sideAllowed.getAsBoolean() && access.allowed(pos,side,resource)
                     && sideAllowed.getAsBoolean();
                 if(!permitted.getAsBoolean()) continue;
@@ -88,15 +78,18 @@ public final class StationaryFluidProvider implements ProviderDiscovery.Provider
                 if(id.isEmpty() || !permitted.getAsBoolean()) continue;
                 var alias=List.of(id.orElseThrow(),resource.id());
                 if(seen.contains(alias)) continue;
-                BooleanSupplier live=()->permitted.getAsBoolean()
-                    && level.getCapability(Capabilities.FluidHandler.BLOCK,pos,side)==handler
-                    && permitted.getAsBoolean()
-                    && access.backingId(pos,side,handler,resource).equals(id) && permitted.getAsBoolean();
-                var source=NativePaymentSources.stationaryFluid(handler,quote.fluid(),quote.tank(),quote.tanks(),live);
-                int balance=quote.fluid().getAmount();
-                long limit=source.available(balance);
-                if(limit<=0 || !live.getAsBoolean()) continue;
-                candidates.add(new ProviderDiscovery.Candidate(id.orElseThrow(),resource,balance,limit,source));
+                // Re-resolve the capability; a new wrapper around the same authorized backing is valid.
+                var source=NativePaymentSources.fluid(()->{
+                    if(!permitted.getAsBoolean()) return null;
+                    var current=level.getCapability(Capabilities.FluidHandler.BLOCK,pos,side);
+                    if(current==null || !permitted.getAsBoolean()
+                        || !access.backingId(pos,side,current,resource).equals(id)
+                        || !permitted.getAsBoolean()) return null;
+                    return current;
+                },fluid.orElseThrow(),permitted);
+                long available=source.available(Integer.MAX_VALUE);
+                if(available<=0 || !permitted.getAsBoolean()) continue;
+                candidates.add(new ProviderDiscovery.Candidate(id.orElseThrow(),resource,available,available,source,Integer.MAX_VALUE));
                 seen.add(alias);
                 if(candidates.size()>64) return List.of();
             }

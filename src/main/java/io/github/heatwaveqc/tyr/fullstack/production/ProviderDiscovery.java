@@ -34,10 +34,14 @@ public final class ProviderDiscovery {
     /** Provider owns authorization, canonical backing identity, exact native units and fresh liveness.
      * Distinct wrappers for the same store MUST return the same backing ID. Unknown identity is not eligible.
      */
-    public record Candidate(String backingId,ResourceKey resource,long balance,long transferLimit,Source source) {
+    public record Candidate(String backingId,ResourceKey resource,long balance,long transferLimit,Source source,
+                            long refreshRequest) {
+        public Candidate(String backingId,ResourceKey resource,long balance,long transferLimit,Source source) {
+            this(backingId,resource,balance,transferLimit,source,0);
+        }
         public Candidate {
             if(backingId==null || backingId.isBlank() || backingId.length()>512
-                || balance<0 || transferLimit<0) throw new IllegalArgumentException("Invalid provider quote");
+                || balance<0 || transferLimit<0 || refreshRequest<0) throw new IllegalArgumentException("Invalid provider quote");
             Objects.requireNonNull(resource);
             Objects.requireNonNull(source);
         }
@@ -49,10 +53,19 @@ public final class ProviderDiscovery {
     private static final class Entry {
         final Candidate candidate;
         final long distance;
-        long remaining;
-        boolean failed;
+        long remaining, limit;
+        boolean failed, refresh;
+        void refreshQuote() {
+            if(!refresh || failed) return;
+            refresh=false;
+            try {
+                long quoted=candidate.source().available(candidate.refreshRequest());
+                if(quoted<0 || quoted>candidate.refreshRequest()) throw new IllegalStateException("Invalid refreshed quote");
+                remaining=limit=quoted;
+            } catch(RuntimeException unavailable) { failed=true; }
+        }
         Entry(Candidate candidate,long distance) {
-            this.candidate=candidate; this.distance=distance; remaining=candidate.balance();
+            this.candidate=candidate; this.distance=distance; remaining=candidate.balance(); limit=candidate.transferLimit();
         }
     }
 
@@ -97,10 +110,12 @@ public final class ProviderDiscovery {
             var limits=new LinkedHashMap<String,Map<ResourceKey,Long>>();
             var distances=new LinkedHashMap<String,Long>();
             for(var entry:entries.values()) {
+                entry.refreshQuote();
+                if(!active()) return List.of();
                 if(entry.failed || entry.remaining==0) continue;
                 var c=entry.candidate;
                 amounts.computeIfAbsent(c.backingId(),key->new LinkedHashMap<>()).put(c.resource(),entry.remaining);
-                limits.computeIfAbsent(c.backingId(),key->new LinkedHashMap<>()).put(c.resource(),c.transferLimit());
+                limits.computeIfAbsent(c.backingId(),key->new LinkedHashMap<>()).put(c.resource(),entry.limit);
                 distances.merge(c.backingId(),entry.distance,Math::min);
             }
             return amounts.entrySet().stream().map(e->new Reservoir(e.getKey(),distances.get(e.getKey()),
@@ -112,7 +127,7 @@ public final class ProviderDiscovery {
             if(entry==null || entry.failed) return Optional.empty();
             return Optional.of(new Source() {
                 private boolean permitted(long n) {
-                    return active() && !entry.failed && n>0 && n<=entry.remaining && n<=entry.candidate.transferLimit();
+                    return active() && !entry.failed && n>0 && n<=entry.remaining && n<=entry.limit;
                 }
                 public long available(long n) {
                     if(!permitted(n)) return 0;
@@ -129,6 +144,7 @@ public final class ProviderDiscovery {
                         if(measured<0 || measured>n) throw new IllegalStateException("Invalid provider debit");
                         entry.remaining-=measured;
                         if(measured!=n) entry.failed=true;
+                        else if(entry.candidate.refreshRequest()>0) entry.refresh=true;
                         return measured;
                     } catch(RuntimeException uncertain) { entry.failed=true; throw uncertain; }
                 }
@@ -155,6 +171,9 @@ public final class ProviderDiscovery {
                 if(!boundary || !live() || !requiresResources(job)) return List.of();
                 if(cycle==null) cycle=Objects.requireNonNull(discover.get());
                 return cycle.reservoirs();
+            }
+            public List<Reservoir> afterPayment(List<Reservoir> previous,Plan plan) {
+                return cycle==null?ProducerRuntime.afterPayment(previous,plan):cycle.reservoirs();
             }
             public Resolver resolver(ProducerTopology.Channel channel) {
                 return allocation->boundary && cycle!=null?cycle.resolve(allocation):Optional.empty();

@@ -77,12 +77,12 @@ class NativePaymentSourcesTest {
         assertEquals(0,writes.get());
     }
 
-    @Test void localFluidUsesNativeDrainWithoutMixingOrPartialPayment() {
+    @Test void nativeFluidUsesTypedDrainWithoutPartialKnownPayment() {
         var tank=new FluidTank(1000);
         var water=new FluidStack(Fluids.WATER,100);
         tank.fill(water,FluidAction.EXECUTE);
         var live=new AtomicBoolean(true);
-        var source=NativePaymentSources.localFluid(tank,water,live::get);
+        var source=NativePaymentSources.fluid(tank,water,live::get);
         assertEquals(100,source.available(150));
         assertEquals(100,tank.getFluidAmount());
         assertEquals(0,source.debit(150));
@@ -97,25 +97,30 @@ class NativePaymentSourcesTest {
         assertTrue(tank.getFluid().isEmpty());
         assertEquals(0,source.available(1));
         tank.fill(new FluidStack(Fluids.LAVA,50),FluidAction.EXECUTE);
-        assertThrows(IllegalStateException.class,()->source.debit(1));
+        assertEquals(0,source.debit(1));
         assertEquals(50,tank.getFluidAmount());
     }
 
-    @Test void localFluidRejectsFalseReceiptWithoutCreditingOutput() {
+    @Test void nativeFluidRejectsWrongIdentityAndOversizedReceipts() {
+        var water=new FluidStack(Fluids.WATER,100);
         var tank=new FluidTank(1000) {
             @Override public FluidStack drain(FluidStack resource,FluidAction action) {
-                if(action.execute()) return resource.copy();
+                if(action.execute()) return new FluidStack(Fluids.LAVA,resource.getAmount());
                 return super.drain(resource,action);
             }
         };
-        var water=new FluidStack(Fluids.WATER,100);
         tank.fill(water,FluidAction.EXECUTE);
-        var source=NativePaymentSources.localFluid(tank,water,()->true);
+        var source=NativePaymentSources.fluid(tank,water,()->true);
         assertThrows(IllegalStateException.class,()->source.debit(10));
-        assertEquals(100,tank.getFluidAmount());
+        var oversized=new FluidTank(1000) {
+            @Override public FluidStack drain(FluidStack resource,FluidAction action) {
+                return resource.copyWithAmount(resource.getAmount()+1);
+            }
+        };
+        assertThrows(IllegalStateException.class,()->NativePaymentSources.fluid(oversized,water,()->true).available(10));
     }
 
-    @Test void localFluidChecksRevocationDuringSimulation() {
+    @Test void nativeFluidChecksRevocationDuringSimulation() {
         var live=new AtomicBoolean(true);
         var tank=new FluidTank(1000) {
             @Override public FluidStack drain(FluidStack resource,FluidAction action) {
@@ -126,7 +131,7 @@ class NativePaymentSourcesTest {
         };
         var water=new FluidStack(Fluids.WATER,100);
         tank.fill(water,FluidAction.EXECUTE);
-        var source=NativePaymentSources.localFluid(tank,water,live::get);
+        var source=NativePaymentSources.fluid(tank,water,live::get);
         assertEquals(0,source.debit(10));
         assertEquals(100,tank.getFluidAmount());
     }
@@ -137,66 +142,62 @@ class NativePaymentSourcesTest {
         assertNotEquals(StationaryFluidProvider.VITAE,StationaryFluidProvider.BLOOD);
     }
 
-    @Test void genericWhitelistAcceptsExactFluidRegardlessOfTankBrand() {
-        var tank=new FluidTank(1000);
-        tank.fill(new FluidStack(Fluids.WATER,500),FluidAction.EXECUTE);
-        var quotes=StationaryFluidProvider.quotes(tank,StationaryFluidProvider.DEFAULT_FLUIDS);
-        assertEquals(1,quotes.size());
-        assertEquals(StationaryFluidProvider.WATER,quotes.getFirst().resource());
-        assertEquals(500,quotes.getFirst().fluid().getAmount());
-        assertTrue(StationaryFluidProvider.quotes(tank,java.util.Set.of(StationaryFluidProvider.LAVA)).isEmpty());
+    @Test void genericWhitelistResolvesExactRegisteredIdentity() {
+        var identity=StationaryFluidProvider.fluidIdentity(StationaryFluidProvider.WATER).orElseThrow();
+        assertSame(Fluids.WATER,identity.getFluid());
+        assertTrue(StationaryFluidProvider.fluidIdentity(new ProductionRecipe.ResourceKey("fluid:missing:unknown")).isEmpty());
         assertEquals("fluid:astralsorcery:liquid_starlight",StationaryFluidProvider.STARLIGHT.id());
         assertEquals("fluid:extrabotany:fluidedmana",StationaryFluidProvider.LIQUID_MANA.id());
         assertNotEquals(StationaryMagicProvider.MANA,StationaryFluidProvider.LIQUID_MANA);
     }
 
-    private static final class TwoTanks implements net.neoforged.neoforge.fluids.capability.IFluidHandler {
+    /** A valid typed drain endpoint need not expose any useful compartment metadata. */
+    private static final class OpaqueTanks implements net.neoforged.neoforge.fluids.capability.IFluidHandler {
         final FluidTank[] tanks={new FluidTank(1000),new FluidTank(1000)};
-        public int getTanks() { return tanks.length; }
-        public FluidStack getFluidInTank(int tank) { return tanks[tank].getFluid(); }
-        public int getTankCapacity(int tank) { return tanks[tank].getCapacity(); }
-        public boolean isFluidValid(int tank,FluidStack stack) { return tanks[tank].isFluidValid(stack); }
-        public int fill(FluidStack stack,FluidAction action) {
-            for(var tank:tanks) {
-                int filled=tank.fill(stack,action);
-                if(filled>0) return filled;
-            }
-            return 0;
-        }
+        public int getTanks() { throw new AssertionError("Producer must not inspect tank shape"); }
+        public FluidStack getFluidInTank(int tank) { throw new AssertionError("Producer must not inspect compartments"); }
+        public int getTankCapacity(int tank) { throw new AssertionError("Producer must not inspect capacity"); }
+        public boolean isFluidValid(int tank,FluidStack stack) { throw new AssertionError("Producer must not inspect insertion"); }
+        public int fill(FluidStack stack,FluidAction action) { throw new AssertionError("No insertion"); }
         public FluidStack drain(FluidStack stack,FluidAction action) {
+            int remaining=stack.getAmount();
             for(var tank:tanks) {
-                var drained=tank.drain(stack,action);
-                if(!drained.isEmpty()) return drained;
+                if(remaining==0) break;
+                var drained=tank.drain(stack.copyWithAmount(remaining),action);
+                remaining-=drained.getAmount();
             }
-            return FluidStack.EMPTY;
+            int drained=stack.getAmount()-remaining;
+            return drained==0?FluidStack.EMPTY:stack.copyWithAmount(drained);
         }
-        public FluidStack drain(int amount,FluidAction action) {
-            for(var tank:tanks) {
-                var drained=tank.drain(amount,action);
-                if(!drained.isEmpty()) return drained;
-            }
-            return FluidStack.EMPTY;
-        }
+        public FluidStack drain(int amount,FluidAction action) { throw new AssertionError("Must request exact fluid"); }
     }
 
-    @Test void genericProviderKeepsMultiTankFluidsSeparateAndRejectsAmbiguousChambers() {
-        var handler=new TwoTanks();
+    @Test void nativeHandlerOwnsSameFluidCompartmentsAndCanAggregateThem() {
+        var handler=new OpaqueTanks();
         var water=new FluidStack(Fluids.WATER,100);
-        var lava=new FluidStack(Fluids.LAVA,200);
         handler.tanks[0].fill(water,FluidAction.EXECUTE);
-        handler.tanks[1].fill(lava,FluidAction.EXECUTE);
-        var quotes=StationaryFluidProvider.quotes(handler,StationaryFluidProvider.DEFAULT_FLUIDS);
-        assertEquals(2,quotes.size());
-        var target=quotes.stream().filter(q->q.resource().equals(StationaryFluidProvider.LAVA)).findFirst().orElseThrow();
-        var source=NativePaymentSources.stationaryFluid(handler,target.fluid(),target.tank(),target.tanks(),()->true);
-        assertEquals(50,source.debit(50));
-        assertEquals(100,handler.tanks[0].getFluidAmount());
-        assertEquals(150,handler.tanks[1].getFluidAmount());
-        handler.tanks[0].drain(100,FluidAction.EXECUTE);
-        handler.tanks[0].fill(lava,FluidAction.EXECUTE);
-        assertTrue(StationaryFluidProvider.quotes(handler,StationaryFluidProvider.DEFAULT_FLUIDS).isEmpty());
-        assertThrows(IllegalStateException.class,()->source.debit(20));
-        assertEquals(200,handler.tanks[0].getFluidAmount());
-        assertEquals(150,handler.tanks[1].getFluidAmount());
+        handler.tanks[1].fill(water,FluidAction.EXECUTE);
+        var source=NativePaymentSources.fluid(handler,water,()->true);
+        assertEquals(200,source.available(250));
+        assertEquals(150,source.debit(150));
+        assertEquals(0,handler.tanks[0].getFluidAmount());
+        assertEquals(50,handler.tanks[1].getFluidAmount());
+        assertEquals(0,source.debit(51));
+        assertEquals(50,handler.tanks[1].getFluidAmount());
+    }
+
+    @Test void nativeHandlerCanReturnShortExecutionButItIsNotFullPayment() {
+        var water=new FluidStack(Fluids.WATER,100);
+        var tank=new FluidTank(1000) {
+            @Override public FluidStack drain(FluidStack stack,FluidAction action) {
+                return super.drain(action.execute()?stack.copyWithAmount(1):stack,action);
+            }
+        };
+        tank.fill(water,FluidAction.EXECUTE);
+        var source=NativePaymentSources.fluid(tank,water,()->true);
+        var allocation=new ProductionPlanner.Allocation("tank",StationaryFluidProvider.WATER,10,10);
+        var plan=new ProductionPlanner.Plan(0,new ProductionRecipe.Outcome("minecraft:stone",1,1),java.util.List.of(allocation));
+        assertEquals(PaymentExecutor.AttemptResult.FAILED,PaymentExecutor.payOnceResult(plan,a->java.util.Optional.of(source),()->true));
+        assertEquals(99,tank.getFluidAmount());
     }
 }
