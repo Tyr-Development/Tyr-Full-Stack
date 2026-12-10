@@ -1,0 +1,17 @@
+# Native producer payment providers — reference slice
+
+The provider layer is server-thread-only, synchronous and cycle-local. No public ticker, block item, live recipe or claim integration is enabled by this slice. The Font's future native ticker constructs a reusable environment on attachment and replaces it on configuration/ownership changes.
+
+## Discovery contract
+
+- Default range is horizontal radius 2, vertical radius 1 (5×5×3, 74 positions excluding the producer). The caller may configure each radius 0–4; maximum 728 positions. Squared Euclidean distance, then X/Y/Z order is deterministic. Each position must already be loaded. Never force-load.
+- The environment creates at most one lazy snapshot per production boundary, shared by all channels. Idle/readiness work and wholly resource-free jobs never scan. An alternative paid/free recipe may still scan because resource availability can select the payment option. The boundary always discards its snapshot; stale source handles cannot debit.
+- Providers return canonical backing ID, distinct native resource key, balance and per-transfer limit, and a measured debit adapter. Deduplicate by backing ID and resource. Distinct wrappers for a common backing store must supply the same ID; unknown backing identity is unsupported. Different resource keys on a backing must represent independent native quantities, not aliases or convertible units.
+- Sort nearest first; skip providers unable to cover a complete requirement. Preserve per-attempt transfer limits separately from total balance, and update remaining balance on measured debit. No fractional combined payment, implicit conversion or universal buffer. The generic planner still preflights output capacity and worst-case mandatory payment.
+- Provider quotes and eligibility checks are nonmutating by contract. Before every real debit, revalidate producer and source identity, permission, loaded state and available amount. Short or throwing debit invalidates that backing/resource for the rest of the boundary; no replay or speculative output. Future adapters must implement the same contract. Native callbacks and vanilla chunk save ordering are not ACID.
+
+## Forge Energy reference
+
+Resource key `neoforge:fe`. NeoForge 21.1.265 native `Capabilities.EnergyStorage.BLOCK` and `IEnergyStorage`. Sided lookup only for explicitly permitted positions/faces, first verified usable face per position; a side is not a separate store. The owner-supplied `ForgeEnergyProvider.Access` supplies both authorization and canonical backing identity, before a capability may be used. There is no permissive default; generic FE cannot establish claims or detect unrelated wrappers around an unknown multiblock backing store. The concrete policy must prove these before activation. The adapter captures state, block entity and capability identity, rechecks them on quote/debit, and declines unstable wrappers. Total stored balance and simulated extraction limit are separate; final extraction receipt is authoritative. Simulation is nonmutating and exact native integer units only.
+
+Other providers register by implementing `ProviderDiscovery.Provider` and composing a list when constructing the environment. Future adapter tests need exact pinned binaries, optional-mod absence, actual permission/locking and native update/debit semantics. FE currently has isolated native EnergyStorage tests and discovery/runtime fixtures; actual loaded-world FE access and claim behavior are deferred to native activation/Gate 2. No release/build authorization implied.

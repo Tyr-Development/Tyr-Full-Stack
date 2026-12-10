@@ -61,6 +61,21 @@ public final class FontRegistration {
         }
         @Override protected Object configurationIdentity() { return ProducerRecipeReload.definitions(); }
 
+        /** Construct once for a loaded tile; the future native ticker supplies explicit access
+         * and backing identity policy. No public ticker or capability activation here.
+         */
+        ProducerRuntime.Environment providerEnvironment(ProviderDiscovery.Range range,ForgeEnergyProvider.Access access,
+                Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
+            if(!live() || !(getLevel() instanceof ServerLevel server))
+                throw new IllegalStateException("Provider environment requires loaded server tile");
+            var wear=Map.copyOf(wearCosts);
+            var operating=Map.copyOf(operatingCosts);
+            java.util.function.BooleanSupplier attached=()->live() && getLevel()==server;
+            var fe=new ForgeEnergyProvider(server,attached,access);
+            return ProviderDiscovery.environment(channel->miningJob(channel,wear,operating),
+                ()->ProviderDiscovery.discover(getBlockPos(),range,server::hasChunkAt,attached,List.of(fe)),attached);
+        }
+
         /** Internal single match, then native work quote per weighted outcome. */
         Optional<ProducerRuntime.Job> miningJob(ProducerTopology.Channel channel,
                 Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {

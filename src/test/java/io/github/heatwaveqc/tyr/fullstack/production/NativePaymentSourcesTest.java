@@ -19,4 +19,16 @@ class NativePaymentSourcesTest {
         assertEquals(90,store.getEnergyStored());
         assertThrows(IllegalArgumentException.class,() -> adapter.available((long)Integer.MAX_VALUE+1));
     }
+    @Test void revocationDuringNativeCanExtractPreventsDebit() {
+        var live=new AtomicBoolean(true);
+        var store=new EnergyStorage(100,100,100,100) {
+            @Override public boolean canExtract() {
+                live.set(false);
+                return true;
+            }
+        };
+        var adapter=NativePaymentSources.energy(store,live::get);
+        assertEquals(0,adapter.debit(10));
+        assertEquals(100,store.getEnergyStored());
+    }
 }
