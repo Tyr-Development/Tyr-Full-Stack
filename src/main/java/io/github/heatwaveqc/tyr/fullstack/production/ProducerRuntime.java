@@ -38,40 +38,44 @@ public final class ProducerRuntime {
         value.onInputChanged(this::inputChanged);
     }
 
-    /** Only actual mutations of a channel's inputs/tool invalidate its accumulated work. */
+    /** All production inputs share one clock. Actual input edits reset both paths. */
     private void inputChanged(String slot) {
-        for (int i=0;i<invalidated.length;i++) {
-            var channel=topology.channels().get(i);
-            if (channel.sockets().contains(slot) || Objects.equals(channel.modifier(),slot)
-                || Objects.equals(channel.tool(),slot)) invalidate(i);
-        }
+        resetClock();
+    }
+
+    private void resetClock() {
+        elapsed=0;
+        for (int i=0;i<invalidated.length;i++) invalidate(i);
     }
 
     private void invalidate(int i) {
         revisions[i]++;
-        invalidated[i]=elapsed>0 || busy;
+        invalidated[i]=busy;
         setWork(i,ProducerCycle.Work.idle());
     }
 
     /** Call on a relevant definition/configuration change; no matching or provider discovery here. */
     public void configurationChanged() {
-        for (int i=0;i<invalidated.length;i++) invalidate(i);
+        resetClock();
         changed.run();
     }
 
     public record Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
-                      Map<String,String> outputSlots,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+                      Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts) {
+        public Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
+                   Map<String,String> outputSlots,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
+            this(fingerprint,ticksPerUnit,recipe,outputSlots,uniformCosts(recipe,operatingCosts,wear));
+        }
         public Job {
             Objects.requireNonNull(fingerprint);
             Objects.requireNonNull(recipe);
-            Objects.requireNonNull(wear);
             outputSlots=Map.copyOf(outputSlots);
-            operatingCosts=Map.copyOf(operatingCosts);
+            attemptCosts=Map.copyOf(attemptCosts);
             if (fingerprint.isBlank() || fingerprint.length()>4096 || ticksPerUnit<1
                 || !outputSlots.keySet().equals(recipe.outputs().stream().map(Outcome::item)
                     .collect(java.util.stream.Collectors.toSet()))
                 || new HashSet<>(outputSlots.values()).size()!=outputSlots.size()
-                || operatingCosts.values().stream().anyMatch(v->v<=0))
+                || !attemptCosts.keySet().equals(outputSlots.keySet()))
                 throw new IllegalArgumentException("Invalid production job");
         }
     }
@@ -122,7 +126,7 @@ public final class ProducerRuntime {
             for (int offset=0;offset<invalidated.length;offset++) {
                 int i=(first+offset)%invalidated.length;
                 Channel channel=topology.channels().get(i);
-                // Shared boundary: a changed channel must wait until a complete unchanged interval.
+                // A mutation during a callback invalidates the rest of this machine's batch.
                 if (invalidated[i] || !environment.live() || inventory.congested(channel)) {
                     setWork(i,ProducerCycle.Work.idle());
                     continue;
@@ -144,16 +148,19 @@ public final class ProducerRuntime {
                     var resolver=environment.resolver(channel);
                     for (;done<budget;done++) {
                         if (revisions[i]!=revision || !environment.live()) break;
-                        var plan=plan(j.recipe(),reservoirs,j.operatingCosts(),j.wear(),
+                        var plan=plan(j.recipe(),reservoirs,j.attemptCosts(),
                             outcome->fits(channel,j,outcome),random);
                         if (plan.isEmpty()) break;
                         var bound=plan.orElseThrow();
                         attempts++;
                         if (!PaymentExecutor.payOnce(bound,resolver,
                             ()->revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome()))) break;
-                        if (!inventory.appendPaidProduct(j.outputSlots().get(bound.outcome().item()),
-                            resolve(bound.outcome()),bound.outcome().count())) break;
-                        completed++;
+                        if (j.attemptCosts().get(bound.outcome().item()).yields()) {
+                            if (!inventory.appendPaidProduct(j.outputSlots().get(bound.outcome().item()),
+                                resolve(bound.outcome()),bound.outcome().count())) break;
+                            completed++;
+                        }
+                        // A paid but unharvestable roll still spends its work and wear; never reroll.
                         reservoirs=afterPayment(reservoirs,bound);
                     }
                 }
@@ -188,6 +195,8 @@ public final class ProducerRuntime {
 
     private boolean fits(Channel channel,Job job,Outcome outcome) {
         String slot=job.outputSlots().get(outcome.item());
+        if (!job.attemptCosts().get(outcome.item()).yields())
+            return slot!=null && channel.outputs().contains(slot);
         var stack=resolve(outcome);
         return slot!=null && channel.outputs().contains(slot) && !stack.isEmpty()
             && inventory.canAppendProduct(slot,stack,outcome.count());
@@ -197,6 +206,10 @@ public final class ProducerRuntime {
         long units=Math.min(interval,Math.min(maxUnits,1L+(interval-1L)/job.ticksPerUnit()));
         for (Outcome outcome:job.recipe().outputs()) {
             String id=job.outputSlots().get(outcome.item());
+            if (!job.attemptCosts().get(outcome.item()).yields()) {
+                if (!channel.outputs().contains(id)) return false;
+                continue;
+            }
             var stack=resolve(outcome);
             if (!channel.outputs().contains(id) || stack.isEmpty()
                 || !BulkOutput.supportsCycle(topology.slots().get(topology.index(id)).capacity(),

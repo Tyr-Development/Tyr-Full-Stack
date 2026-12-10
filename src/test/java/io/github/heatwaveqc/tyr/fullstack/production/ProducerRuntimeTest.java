@@ -78,22 +78,22 @@ class ProducerRuntimeTest {
         assertEquals(3,runtime.inventory().count("ns_primary"));
     }
 
-    @Test void realInputMutationResetsOnlyAffectedChannelAndSimulationDoesNot() {
+    @Test void anyInputMutationResetsBothChannelsAndSimulationDoesNot() {
         var topology=ProducerTopologyTest.font();
         var runtime=new ProducerRuntime(topology,()->{});
         var world=new World();
         var menu=runtime.inventory().manualView(()->true,(slot,stack)->true);
-        int ns=topology.index("ns_a");
-        int ew=topology.index("ew_a");
         var stack=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
         ticks(runtime,world,99,100);
-        assertTrue(menu.insertItem(ns,stack,false).isEmpty());
-        assertTrue(menu.insertItem(ew,stack,true).isEmpty());
+        assertTrue(menu.insertItem(topology.index("ns_a"),stack,false).isEmpty());
+        assertEquals(0,runtime.cycle().elapsed());
+        ticks(runtime,world,99,100);
+        assertTrue(menu.insertItem(topology.index("ew_a"),stack,true).isEmpty());
+        assertEquals(99,runtime.cycle().elapsed());
+        assertEquals(0,world.jobs);
         ticks(runtime,world,1,100);
-        assertEquals(0,runtime.inventory().count("ns_primary"));
-        assertEquals(3,runtime.inventory().count("ew_primary"));
-        ticks(runtime,world,100,100);
         assertEquals(3,runtime.inventory().count("ns_primary"));
+        assertEquals(3,runtime.inventory().count("ew_primary"));
     }
 
     @Test void sharedToolMutationResetsBothAndOutputExtractionDoesNot() {
@@ -104,15 +104,36 @@ class ProducerRuntimeTest {
         ticks(runtime,world,100,100);
         ticks(runtime,world,99,100);
         menu.extractItem(topology.index("ns_primary"),1,false);
+        assertEquals(99,runtime.cycle().elapsed());
         menu.insertItem(topology.index("core"),new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_PICKAXE),false);
-        ticks(runtime,world,1,100);
+        assertEquals(0,runtime.cycle().elapsed());
+        ticks(runtime,world,99,100);
         assertEquals(2,runtime.inventory().count("ns_primary"));
         assertEquals(3,runtime.inventory().count("ew_primary"));
-        ticks(runtime,world,99,100);
         menu.extractItem(topology.index("ew_primary"),1,false);
         ticks(runtime,world,1,100);
         assertEquals(5,runtime.inventory().count("ns_primary"));
         assertEquals(5,runtime.inventory().count("ew_primary"));
+    }
+
+    @Test void insufficientHarvestConsumesWearAndWorkWithoutOutput() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel c) {
+                return Optional.of(new ProducerRuntime.Job("failed_harvest",30,recipe(false),
+                    Map.of(COBBLE.item(),c.outputs().getFirst()),
+                    Map.of(COBBLE.item(),new AttemptCost(false,Map.of(),new VirtualWear(1,0,Map.of(FE,3L))))));
+            }
+        };
+        ticks(runtime,world,30,30);
+        assertEquals(94,world.balance);
+        assertEquals(2,world.debits);
+        assertEquals(0,runtime.inventory().count("ns_primary"));
+        assertEquals(0,runtime.inventory().count("ew_primary"));
+        assertEquals(0,runtime.cycle().channels().getFirst().ticks());
+        ticks(runtime,world,30,30);
+        assertEquals(88,world.balance);
+        assertEquals(4,world.debits);
     }
 
     @Test void partialPaymentAbandonedRatherThanResumed() {
