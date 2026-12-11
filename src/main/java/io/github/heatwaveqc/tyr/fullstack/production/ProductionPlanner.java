@@ -256,7 +256,12 @@ public final class ProductionPlanner {
         if (outputs.size() == 1) return outputs.getFirst();
         long total = 0;
         for (Outcome outcome : outputs) total = Math.addExact(total, outcome.weight());
-        long roll = random.nextLong(total);
+        return outcomeAt(outputs,random.nextLong(total));
+    }
+
+    /** Resolve one already-bounded uniform roll, shared with native world reactions. */
+    static Outcome outcomeAt(List<Outcome> outputs,long roll) {
+        if(roll<0) throw new IllegalArgumentException("Negative weighted roll");
         for (Outcome outcome : outputs) {
             if (roll < outcome.weight()) return outcome;
             roll -= outcome.weight();

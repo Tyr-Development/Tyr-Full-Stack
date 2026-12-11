@@ -102,6 +102,9 @@ public final class FontRegistration {
                 baseline.add(stack);
             }
             var quotes=new LinkedHashMap<String,NativeMiningQuote>();
+            var harvested=new LinkedHashMap<String,String>();
+            boolean silkTouch=!tool.isEmpty() && tool.getEnchantmentLevel(server.registryAccess()
+                .registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH))>0;
             for(var outcome:definition.production().outputs()) {
                 String reference=definition.miningTargets().get(outcome.item());
                 Block block;
@@ -123,9 +126,11 @@ public final class FontRegistration {
                 if(work.wear().damagePoints()>0 && work.wear().costPerPoint().isEmpty()
                     && !inventory().supportsPhysicalWear(channel.tool())) return Optional.empty();
                 quotes.put(outcome.item(),work);
+                harvested.put(outcome.item(),work.harvestedItem(outcome.item(),
+                    definition.normalDrops().getOrDefault(outcome.item(),outcome.item()),silkTouch));
             }
             return ProducerJobFactory.bindMatched(ID,topology(),channel,inventory(),definition,quotes,
-                operatingCosts,server.registryAccess());
+                operatingCosts,server.registryAccess(),harvested);
         }
     }
 }

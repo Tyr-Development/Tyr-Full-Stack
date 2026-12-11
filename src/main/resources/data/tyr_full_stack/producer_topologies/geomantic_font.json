@@ -55,6 +55,20 @@
       ]
     },
     {
+      "id": "ns_tertiary",
+      "role": "product",
+      "capacity": 10000,
+      "extract": [
+        "up",
+        "down",
+        "north",
+        "south",
+        "east",
+        "west",
+        "unsided"
+      ]
+    },
+    {
       "id": "ew_a",
       "role": "socket",
       "capacity": 1,
@@ -102,6 +116,20 @@
         "west",
         "unsided"
       ]
+    },
+    {
+      "id": "ew_tertiary",
+      "role": "product",
+      "capacity": 10000,
+      "extract": [
+        "up",
+        "down",
+        "north",
+        "south",
+        "east",
+        "west",
+        "unsided"
+      ]
     }
   ],
   "channels": [
@@ -115,7 +143,8 @@
       "tool": "core",
       "outputs": [
         "ns_primary",
-        "ns_secondary"
+        "ns_secondary",
+        "ns_tertiary"
       ]
     },
     {
@@ -128,7 +157,8 @@
       "tool": "core",
       "outputs": [
         "ew_primary",
-        "ew_secondary"
+        "ew_secondary",
+        "ew_tertiary"
       ]
     }
   ],

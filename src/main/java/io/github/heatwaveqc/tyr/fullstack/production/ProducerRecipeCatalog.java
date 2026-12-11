@@ -36,7 +36,7 @@ public final class ProducerRecipeCatalog {
         return new ProducerRecipeCatalog(recipes);
     }
     public static ProducerRecipeDefinition decode(ResourceLocation id,JsonObject data) {
-        fields(data,"topology","sockets","modifier","tool","priority","production","mining_targets");
+        fields(data,"topology","sockets","modifier","tool","priority","production","mining_targets","normal_drops");
         var sockets=new ArrayList<Input>();
         var array=required(data,"sockets").getAsJsonArray();
         if(array.size()>512) throw new IllegalArgumentException("Too many sockets");
@@ -46,10 +46,15 @@ public final class ProducerRecipeCatalog {
             var obj=required(data,"mining_targets").getAsJsonObject();
             for(var key:obj.keySet()) targets.put(key,string(obj,key));
         }
+        var drops=new LinkedHashMap<String,String>();
+        if(data.has("normal_drops")) {
+            var obj=required(data,"normal_drops").getAsJsonObject();
+            for(var key:obj.keySet()) drops.put(key,string(obj,key));
+        }
         return new ProducerRecipeDefinition(id,ResourceLocation.parse(string(data,"topology")),sockets,
             input(required(data,"modifier").getAsJsonObject()),data.has("tool")?input(required(data,"tool").getAsJsonObject()):new Input(Kind.ANY,null,0),
             data.has("priority")?integer(data,"priority"):0,
-            ProductionRecipeJson.decode(required(data,"production").getAsJsonObject()),targets);
+            ProductionRecipeJson.decode(required(data,"production").getAsJsonObject()),targets,drops);
     }
     private static Input input(JsonObject obj) {
         fields(obj,"kind","id","amount");

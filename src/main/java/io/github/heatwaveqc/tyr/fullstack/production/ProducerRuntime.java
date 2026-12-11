@@ -168,7 +168,12 @@ public final class ProducerRuntime {
     }
 
     public record Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
-                      Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts) {
+                      Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts,
+                      Map<String,String> harvestedItems) {
+        public Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
+                   Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts) {
+            this(fingerprint,ticksPerUnit,recipe,outputSlots,attemptCosts,Map.of());
+        }
         public Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
                    Map<String,String> outputSlots,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
             this(fingerprint,ticksPerUnit,recipe,outputSlots,uniformCosts(recipe,operatingCosts,wear));
@@ -178,6 +183,9 @@ public final class ProducerRuntime {
             Objects.requireNonNull(recipe);
             outputSlots=Map.copyOf(outputSlots);
             attemptCosts=Map.copyOf(attemptCosts);
+            harvestedItems=Map.copyOf(harvestedItems);
+            if(!outputSlots.keySet().containsAll(harvestedItems.keySet()))
+                throw new IllegalArgumentException("Unknown harvested outcome");
             if (fingerprint.isBlank() || fingerprint.length()>4096 || ticksPerUnit<1
                 || !outputSlots.keySet().equals(recipe.outputs().stream().map(Outcome::item)
                     .collect(java.util.stream.Collectors.toSet()))
@@ -326,7 +334,7 @@ public final class ProducerRuntime {
                         }
                         if (j.attemptCosts().get(bound.outcome().item()).yields()) {
                             if (!inventory.appendForSettlement(j.outputSlots().get(bound.outcome().item()),
-                                resolve(bound.outcome()),bound.outcome().count())) {
+                                resolve(j,bound.outcome()),bound.outcome().count())) {
                                 if(wearResult==ProducerInventory.WearResult.BROKEN) resetClock();
                                 outcomeState=CycleOutcome.OUTPUT_BLOCKED; break;
                             }
@@ -384,7 +392,7 @@ public final class ProducerRuntime {
         String slot=job.outputSlots().get(outcome.item());
         if (!job.attemptCosts().get(outcome.item()).yields())
             return slot!=null && channel.outputs().contains(slot);
-        var stack=resolve(outcome);
+        var stack=resolve(job,outcome);
         return slot!=null && channel.outputs().contains(slot) && !stack.isEmpty()
             && inventory.canAppendProduct(slot,stack,outcome.count());
     }
@@ -396,15 +404,15 @@ public final class ProducerRuntime {
                 if (!channel.outputs().contains(id)) return false;
                 continue;
             }
-            var stack=resolve(outcome);
+            var stack=resolve(job,outcome);
             if (!channel.outputs().contains(id) || stack.isEmpty()
                 || topology.slots().get(topology.index(id)).capacity()<outcome.count()) return false;
         }
         return true;
     }
 
-    private static ItemStack resolve(Outcome outcome) {
-        return BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(outcome.item()))
+    private static ItemStack resolve(Job job,Outcome outcome) {
+        return BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(job.harvestedItems().getOrDefault(outcome.item(),outcome.item())))
             .map(ItemStack::new).orElse(ItemStack.EMPTY);
     }
 

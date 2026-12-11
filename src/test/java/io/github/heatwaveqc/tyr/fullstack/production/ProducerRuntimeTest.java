@@ -50,6 +50,26 @@ class ProducerRuntimeTest {
         for (int i=0;i<count;i++) runtime.tick(interval,100,world,rng);
     }
 
+    @Test void harvestedIdentitySettlesInGeneratedOutcomeSlotWithoutChangingItsPrice() {
+        var topology=ProducerTopologyTest.font();
+        var runtime=new ProducerRuntime(topology,()->{});
+        var stone=new Outcome("minecraft:stone",1,1);
+        var production=new ProductionRecipe(List.of(stone),List.of(new PaymentGroup(List.of(new Requirement(FE,6)))));
+        var world=new World() {
+            @Override public Optional<ProducerRuntime.Job> job(Channel channel) {
+                if(!channel.id().equals("ns")) return Optional.empty();
+                return Optional.of(new ProducerRuntime.Job("stone",30,production,
+                    Map.of(stone.item(),"ns_primary"),uniformCosts(production,Map.of(),VirtualWear.NONE),
+                    Map.of(stone.item(),"minecraft:cobblestone")));
+            }
+        };
+        ticks(runtime,world,30,30);
+        assertEquals(1,runtime.inventory().count("ns_primary"));
+        assertTrue(runtime.inventory().itemIdentity("ns_primary").is(net.minecraft.world.item.Items.COBBLESTONE));
+        assertEquals(94,world.balance);
+        assertEquals(1,world.debits);
+    }
+
     @Test void exactFreeRateAndIndependentChannelsAcrossSnapshot() {
         var topology=ProducerTopologyTest.font();
         var runtime=new ProducerRuntime(topology,()->{});

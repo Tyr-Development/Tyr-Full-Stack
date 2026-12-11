@@ -16,6 +16,11 @@ public final class ProductionRecipeJson {
 
     public static ProductionRecipe decode(JsonObject json) {
         fields(json, "outputs", "payment_options");
+        return new ProductionRecipe(outputs(json), paymentOptions(json));
+    }
+
+    /** Shared weighted outcome decoder; geological outputs denote generated blocks. */
+    static java.util.List<Outcome> outputs(JsonObject json) {
         var outputs = new ArrayList<Outcome>();
         for (JsonElement entry : array(json, "outputs")) {
             JsonObject object = entry.getAsJsonObject();
@@ -24,7 +29,7 @@ public final class ProductionRecipeJson {
                 object.has("count") ? number(object.get("count")).intValueExact() : 1,
                 number(required(object, "weight")).longValueExact()));
         }
-        return new ProductionRecipe(outputs, paymentOptions(json));
+        return java.util.List.copyOf(outputs);
     }
 
     /** Shared payment-group decoder for producer and geological definitions. */

@@ -45,13 +45,13 @@ A glass/crystalline/translucent upper column is the visual focus. Display the ac
 
 ## Buffered product displays
 
-Each nonempty logical product buffer contributes one representative item, regardless of its count. The Geomantic Font has four output buffers. Render at most four products:
+Each nonempty logical product buffer contributes one representative item, regardless of its count. The Geomantic Font has six output buffers (three per channel). Render at most six products:
 
 | Nonempty output buffers | Arrangement |
 | --- | --- |
 | 0 | No displayed products |
 | 1 | Centered above the pillar |
-| 2–4 | Distributed around the pillar, in stable positions |
+| 2–6 | Distributed around the pillar, in stable positions |
 
 All displayed products rotate slowly and bob gently up and down, including while production is idle. Prefer stable logical slot ordering, evenly spaced positions for multiple products, and restrained motion rather than chaotic orbiting. The display is a projection of current buffer identities; it does not predict future output or guarantee that a large queue is distinguishable from a small one. No real dropped-item entities. With automatic export, a fully drained buffer appropriately has no display.
 
@@ -75,7 +75,7 @@ Upper base, connectors and frame remain Livingrock; the Rune of Earth remains be
 
 ## Rendering and performance contract
 
-Prefer a static baked/cached model for neutral geometry and fixed surfaces, with a narrowly scoped client dynamic render layer for tool, products and pillar glow. At most five separately animated objects (one tool, four product representatives). No per-frame texture synthesis or repeated registry/texture resolution; cache appropriate native sprite/model/material references and geometry where supported. Resolve textures and tints with the actual pinned Minecraft 1.21.1 / NeoForge 21.1.265 client APIs. Rendering is client-only; dedicated server code must not link client classes.
+Prefer a static baked/cached model for neutral geometry and fixed surfaces, with a narrowly scoped client dynamic render layer for tool, products and pillar glow. At most seven separately animated objects (one tool, six product representatives). No per-frame texture synthesis or repeated registry/texture resolution; cache appropriate native sprite/model/material references and geometry where supported. Resolve textures and tints with the actual pinned Minecraft 1.21.1 / NeoForge 21.1.265 client APIs. Rendering is client-only; dedicated server code must not link client classes.
 
 Separate authoritative inventory/persistence updates from compact visual state updates:
 
@@ -101,7 +101,7 @@ Implementation priority: silhouette; correct panels; correct lower-face assignme
 - Swap/remove either designator; only its two lower faces change. Swap inputs independently; only respective panel appearance changes. Empty inputs show glass; never display separate input objects.
 - Craft or place two tradition variants, save/reload and break/replace; construction stone and signature reagent persist independently of runtime slots.
 - Insert/remove/change the tool; verify clear pillar visibility and correct active/idle feedback.
-- Exercise 0, 1, 2, 3 and 4 occupied output buffers, including equal item identities in different slots and immediate export; confirm bob/rotation, centered singleton, stable multi-output placement and no ghost products after drain.
+- Exercise 0 through 6 occupied output buffers, including equal item identities in different slots and immediate export; confirm bob/rotation, centered singleton, stable multi-output placement and no ghost products after drain.
 - Repeated nonzero count changes and same-fluid amount changes do not generate visual invalidations or animation packets. Inspect resource reload, chunk tracking/unload, dedicated server safety, missing sprites and translucency/culling.
 - Compare client render/frame cost and packet/update counts for a representative dense production facility; no FPS target claimed before profiling.
 
