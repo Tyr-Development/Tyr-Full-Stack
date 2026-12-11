@@ -24,6 +24,11 @@ public final class ProductionRecipeJson {
                 object.has("count") ? number(object.get("count")).intValueExact() : 1,
                 number(required(object, "weight")).longValueExact()));
         }
+        return new ProductionRecipe(outputs, paymentOptions(json));
+    }
+
+    /** Shared payment-group decoder for producer and geological definitions. */
+    static java.util.List<PaymentGroup> paymentOptions(JsonObject json) {
         var options = new ArrayList<PaymentGroup>();
         for (JsonElement entry : array(json, "payment_options")) {
             JsonObject option = entry.getAsJsonObject();
@@ -44,7 +49,7 @@ public final class ProductionRecipeJson {
             }
             options.add(new PaymentGroup(requirements));
         }
-        return new ProductionRecipe(outputs, options);
+        return java.util.List.copyOf(options);
     }
 
     private static void fields(JsonObject object, String... permitted) {
