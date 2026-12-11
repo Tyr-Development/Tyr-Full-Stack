@@ -42,6 +42,11 @@ public record NativeMiningQuote(long ticksPerUnit,VirtualWear wear,boolean yield
         return choose(real,virtual);
     }
 
+    /** Only the selected, eligible installed tool may preserve a generated block. */
+    String harvestedItem(String generated,String normalDrop,boolean silkTouch) {
+        return installed && yields && silkTouch ? generated : normalDrop;
+    }
+
     record Candidate(NativeMiningQuote quote,boolean useful) {}
     static Optional<NativeMiningQuote> choose(Optional<Candidate> installed,List<Candidate> baseline) {
         if (installed.filter(c->c.useful() && c.quote().yields()).isPresent())
