@@ -36,7 +36,7 @@ public final class ProducerJobFactory {
     static Optional<ProducerRuntime.Job> bindMatched(ResourceLocation topologyId,ProducerTopology layout,
             Channel channel,ProducerInventory inventory,ProducerRecipeDefinition expected,
             Map<String,NativeMiningQuote> quotes,Map<ResourceKey,Long> operatingCosts,HolderLookup.Provider registries) {
-        return bindMatched(topologyId,layout,channel,inventory,expected,quotes,operatingCosts,registries,Map.of());
+        return bindMatched(topologyId,layout,channel,inventory,expected,quotes,operatingCosts,registries,expected.normalDrops());
     }
 
     static Optional<ProducerRuntime.Job> bindMatched(ResourceLocation topologyId,ProducerTopology layout,
