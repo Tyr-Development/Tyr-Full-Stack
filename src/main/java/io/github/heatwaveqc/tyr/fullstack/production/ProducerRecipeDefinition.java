@@ -13,7 +13,11 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
  */
 public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation topology,
         List<Input> sockets, Input modifier, Input tool, int priority, ProductionRecipe production,
-        Map<String,String> miningTargets) {
+        Map<String,String> miningTargets, Map<String,String> normalDrops) {
+    public ProducerRecipeDefinition(ResourceLocation id,ResourceLocation topology,List<Input> sockets,
+            Input modifier,Input tool,int priority,ProductionRecipe production,Map<String,String> miningTargets) {
+        this(id,topology,sockets,modifier,tool,priority,production,miningTargets,Map.of());
+    }
     public ProducerRecipeDefinition(ResourceLocation id,ResourceLocation topology,List<Input> sockets,
             Input modifier,Input tool,int priority,ProductionRecipe production) {
         this(id,topology,sockets,modifier,tool,priority,production,Map.of());
@@ -51,6 +55,10 @@ public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation top
         Objects.requireNonNull(tool);
         Objects.requireNonNull(production);
         miningTargets=Map.copyOf(miningTargets);
+        normalDrops=Map.copyOf(normalDrops);
+        if (!production.outputs().stream().map(ProductionRecipe.Outcome::item).collect(java.util.stream.Collectors.toSet())
+                .containsAll(normalDrops.keySet()) || normalDrops.values().stream().anyMatch(idValue->!idValue.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")))
+            throw new IllegalArgumentException("Invalid normal drop override");
         if (!production.outputs().stream().map(ProductionRecipe.Outcome::item).collect(java.util.stream.Collectors.toSet())
                 .containsAll(miningTargets.keySet())
             || miningTargets.values().stream().anyMatch(targetId->!targetId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")))
