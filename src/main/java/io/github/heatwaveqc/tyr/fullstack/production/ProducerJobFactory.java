@@ -36,6 +36,13 @@ public final class ProducerJobFactory {
     static Optional<ProducerRuntime.Job> bindMatched(ResourceLocation topologyId,ProducerTopology layout,
             Channel channel,ProducerInventory inventory,ProducerRecipeDefinition expected,
             Map<String,NativeMiningQuote> quotes,Map<ResourceKey,Long> operatingCosts,HolderLookup.Provider registries) {
+        return bindMatched(topologyId,layout,channel,inventory,expected,quotes,operatingCosts,registries,Map.of());
+    }
+
+    static Optional<ProducerRuntime.Job> bindMatched(ResourceLocation topologyId,ProducerTopology layout,
+            Channel channel,ProducerInventory inventory,ProducerRecipeDefinition expected,
+            Map<String,NativeMiningQuote> quotes,Map<ResourceKey,Long> operatingCosts,HolderLookup.Provider registries,
+            Map<String,String> harvestedItems) {
         var digest=new Fingerprint();
         digest.add(topologyId.toString());
         digest.add(channel.toString());
@@ -81,6 +88,7 @@ public final class ProducerJobFactory {
             var quote=quotes.get(outcome.item());
             if(quote==null) return Optional.empty();
             digest.add(expected.miningTargets().getOrDefault(outcome.item(),outcome.item()));
+            digest.add(harvestedItems.getOrDefault(outcome.item(),outcome.item()));
             digest.add(Long.toString(quote.ticksPerUnit()));
             digest.add(Boolean.toString(quote.yields()));
             digest.add(Boolean.toString(quote.installed()));
@@ -97,7 +105,7 @@ public final class ProducerJobFactory {
         // A cycle uses weighted mean attempt duration; no slow-result rejection or pending random work.
         long duration=weighted.add(weights).subtract(java.math.BigInteger.ONE).divide(weights).longValueExact();
         return Optional.of(new ProducerRuntime.Job(digest.finish(),duration,production,
-            expected.outputSlots(channel),attempts));
+            expected.outputSlots(channel),attempts,harvestedItems));
     }
 
     private static final class Fingerprint {
