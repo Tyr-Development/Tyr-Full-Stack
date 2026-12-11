@@ -36,7 +36,9 @@ class GeologicalReactionTest {
         assertEquals(2,cobble.project(FONT).size());
         assertEquals(2,obsidian.project(FONT).size());
         assertEquals(key("obsidian"),obsidian.project(FONT).getFirst().modifier().key());
-        assertTrue(stone.project(FONT).isEmpty());
+        assertEquals(2,stone.project(FONT).size());
+        assertEquals("minecraft:cobblestone",stone.project(FONT).getFirst().normalDrops().get("minecraft:stone"));
+        assertTrue(stone.project(FONT).getFirst().priority()>cobble.project(FONT).getFirst().priority());
         for(var recipe:cobble.project(FONT)) {
             assertEquals(cobble.result().toString(),recipe.production().outputs().getFirst().item());
             assertTrue(recipe.production().paymentOptions().getFirst().requirements().isEmpty());
@@ -130,6 +132,36 @@ class GeologicalReactionTest {
              "payment_options":[{"requirements":[]}]}
             """).getAsJsonObject();
         assertThrows(IllegalArgumentException.class,()->GeologicalReaction.decode(ResourceLocation.parse("test:free"),free));
+    }
+    @Test void weightedBlocksUseSameRollBoundariesAndIndependentHarvesting() {
+        var reaction=GeologicalReaction.decode(ResourceLocation.parse("test:weighted"),JsonParser.parseString("""
+            {"geometry":"custom_side_flow","first_fluid":"minecraft:lava","second_fluid":"minecraft:lava",
+             "substrate":"minecraft:gravel","outputs":[{"item":"minecraft:sand","weight":799},
+                {"item":"minecraft:deepslate","weight":1},{"item":"minecraft:stone","weight":1}]}
+            """).getAsJsonObject());
+        var recipe=reaction.project(FONT).getFirst();
+        assertEquals(801,reaction.totalWeight());
+        assertEquals(reaction.production(),recipe.production());
+        var layout=ProducerTopologyTest.font();
+        assertEquals(Map.of("minecraft:sand","ns_primary","minecraft:deepslate","ns_secondary",
+            "minecraft:stone","ns_tertiary"),recipe.outputSlots(layout.channels().getFirst()));
+        assertDoesNotThrow(()->new ProducerDefinitions(Map.of(FONT,layout),new ProducerRecipeCatalog(List.of(recipe))));
+        for(int roll=0;roll<801;roll++) {
+            var expected=roll<799?key("sand"):roll==799?key("deepslate"):key("stone");
+            assertEquals(expected,reaction.blockAt(roll));
+            assertEquals(expected.toString(),ProductionPlanner.outcomeAt(recipe.production().outputs(),roll).item());
+        }
+        assertEquals("minecraft:cobbled_deepslate",recipe.normalDrops().get("minecraft:deepslate"));
+        assertEquals("minecraft:cobblestone",recipe.normalDrops().get("minecraft:stone"));
+        var installed=new NativeMiningQuote(30,VirtualWear.NONE,true,true);
+        var virtual=new NativeMiningQuote(30,VirtualWear.NONE,true,false);
+        var failed=new NativeMiningQuote(30,VirtualWear.NONE,false,true);
+        for(var pair:recipe.normalDrops().entrySet()) {
+            assertEquals(pair.getKey(),installed.harvestedItem(pair.getKey(),pair.getValue(),true));
+            assertEquals(pair.getValue(),installed.harvestedItem(pair.getKey(),pair.getValue(),false));
+            assertEquals(pair.getValue(),virtual.harvestedItem(pair.getKey(),pair.getValue(),true));
+            assertEquals(pair.getValue(),failed.harvestedItem(pair.getKey(),pair.getValue(),true));
+        }
     }
     @Test void unsupportedCustomOverlapRejected() {
         assertThrows(IllegalArgumentException.class,()->definition("bad",CUSTOM_SIDE_FLOW,"water","gravel","netherrack"));
