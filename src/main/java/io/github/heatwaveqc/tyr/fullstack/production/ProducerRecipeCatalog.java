@@ -52,14 +52,13 @@ public final class ProducerRecipeCatalog {
             ProductionRecipeJson.decode(required(data,"production").getAsJsonObject()),targets);
     }
     private static Input input(JsonObject obj) {
-        fields(obj,"kind","id","amount","consume");
+        fields(obj,"kind","id","amount");
         Kind kind=Kind.valueOf(string(obj,"kind").toUpperCase(Locale.ROOT));
         if(kind==Kind.EMPTY || kind==Kind.ANY) {
-            if(obj.has("id")||obj.has("amount")||obj.has("consume")) throw new IllegalArgumentException("Empty input cannot have identity or amount");
+            if(obj.has("id")||obj.has("amount")) throw new IllegalArgumentException("Empty input cannot have identity or amount");
             return new Input(kind,null,0);
         }
-        return new Input(kind,ResourceLocation.parse(string(obj,"id")),integer(obj,"amount"),
-            obj.has("consume")?integer(obj,"consume"):0);
+        return new Input(kind,ResourceLocation.parse(string(obj,"id")),integer(obj,"amount"));
     }
     private static void fields(JsonObject obj,String... allowed) {
         if(!Set.of(allowed).containsAll(obj.keySet())) throw new IllegalArgumentException("Unknown producer definition field");
