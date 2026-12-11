@@ -97,7 +97,7 @@ public final class ProducerJobFactory {
         // A cycle uses weighted mean attempt duration; no slow-result rejection or pending random work.
         long duration=weighted.add(weights).subtract(java.math.BigInteger.ONE).divide(weights).longValueExact();
         return Optional.of(new ProducerRuntime.Job(digest.finish(),duration,production,
-            expected.outputSlots(channel),attempts,expected.consumedSockets(channel)));
+            expected.outputSlots(channel),attempts));
     }
 
     private static final class Fingerprint {
