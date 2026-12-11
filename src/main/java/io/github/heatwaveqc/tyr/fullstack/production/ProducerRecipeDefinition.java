@@ -8,7 +8,7 @@ import net.minecraft.tags.TagKey;
 import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 
 /**
- * Declarative input matching and output wiring, separate from work/tool/provider quotes.
+ * Declarative retained-input matching and output wiring, separate from work/tool/provider quotes.
  * Positional sockets are explicit; reverse arrangements require a separate definition.
  */
 public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation topology,
@@ -19,12 +19,9 @@ public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation top
         this(id,topology,sockets,modifier,tool,priority,production,Map.of());
     }
     public enum Kind { EMPTY, ITEM, ITEM_TAG, FLUID, ANY }
-    public record Input(Kind kind,ResourceLocation key,int amount,int consume) {
-        public Input(Kind kind,ResourceLocation key,int amount) { this(kind,key,amount,0); }
+    public record Input(Kind kind,ResourceLocation key,int amount) {
         public Input {
             Objects.requireNonNull(kind);
-            if(consume<0 || consume>amount || (consume>0 && kind!=Kind.FLUID))
-                throw new IllegalArgumentException("Only socket fluid may be consumed within required amount");
             if (kind==Kind.EMPTY || kind==Kind.ANY ? key!=null || amount!=0 : key==null || amount<1)
                 throw new IllegalArgumentException("Invalid retained input");
         }
@@ -68,12 +65,6 @@ public record ProducerRecipeDefinition(ResourceLocation id, ResourceLocation top
         for(int i=0;i<sockets.size();i++)
             if (!sockets.get(i).matches(inventory,channel.sockets().get(i))) return false;
         return modifier.matches(inventory,channel.modifier()) && tool.matches(inventory,channel.tool());
-    }
-    public Map<String,Input> consumedSockets(Channel channel) {
-        var result=new LinkedHashMap<String,Input>();
-        for(int i=0;i<sockets.size();i++) if(sockets.get(i).consume()>0)
-            result.put(channel.sockets().get(i),sockets.get(i));
-        return Map.copyOf(result);
     }
     public Map<String,String> outputSlots(Channel channel) {
         if (production.outputs().size()>channel.outputs().size())
