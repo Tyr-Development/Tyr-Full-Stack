@@ -24,7 +24,7 @@ class GeologicalReactionTest {
     }
     @BeforeAll static void bootstrap() { SharedConstants.tryDetectVersion(); Bootstrap.bootStrap(); }
 
-    @Test void nativeVariantsAreDistinctAndOnlyRetainedFlowProjects() {
+    @Test void nativeVariantsAreDistinctAndOnlySupportedGeometriesProject() {
         var cobble=definition("cobble",NATIVE_SIDE_FLOW,"water",null,"cobblestone");
         var obsidian=definition("obsidian",NATIVE_SIDE_SOURCE,"water",null,"obsidian");
         var stone=definition("stone",NATIVE_DOWN,"water",null,"stone");
@@ -34,7 +34,8 @@ class GeologicalReactionTest {
                 if(other!=reaction) assertFalse(reaction.matches(other.geometry(),key("lava"),key("water"),null));
         }
         assertEquals(2,cobble.project(FONT).size());
-        assertTrue(obsidian.project(FONT).isEmpty());
+        assertEquals(2,obsidian.project(FONT).size());
+        assertEquals(key("obsidian"),obsidian.project(FONT).getFirst().modifier().key());
         assertTrue(stone.project(FONT).isEmpty());
         for(var recipe:cobble.project(FONT)) {
             assertEquals(cobble.result().toString(),recipe.production().outputs().getFirst().item());
@@ -66,10 +67,10 @@ class GeologicalReactionTest {
         assertEquals(reaction,definitions.geology().getFirst());
         assertTrue(matched.production().paymentOptions().getFirst().requirements().isEmpty());
     }
-    @Test void sourceProjectionConsumesLavaInEitherOrientationWithExplicitSelector() {
+    @Test void sourceProjectionConsumesLavaInEitherOrientationWithDerivedProductIndicator() {
         var source=GeologicalReaction.decode(ResourceLocation.parse("test:obsidian"),JsonParser.parseString("""
             {"geometry":"native_side_source","first_fluid":"minecraft:lava",
-             "second_fluid":"minecraft:water","result":"minecraft:obsidian","font_modifier":"minecraft:obsidian"}
+             "second_fluid":"minecraft:water","result":"minecraft:obsidian"}
             """).getAsJsonObject());
         var recipes=source.project(FONT);
         assertEquals(2,recipes.size());
@@ -80,6 +81,31 @@ class GeologicalReactionTest {
         assertEquals(key("obsidian"),recipes.getFirst().modifier().key());
         assertNull(source.substrate()); // machine selector is not a world condition
         assertTrue(source.matches(NATIVE_SIDE_SOURCE,key("lava"),key("water"),key("gravel")));
+    }
+    @Test void sourceIndicatorIsDerivedForAnyProductAndSelectsAgainstRetainedFlow() {
+        var source=definition("source",NATIVE_SIDE_SOURCE,"water",null,"stone");
+        assertEquals(key("stone"),source.project(FONT).getFirst().modifier().key());
+        var obsidian=definition("obsidian",NATIVE_SIDE_SOURCE,"water",null,"obsidian");
+        var cobble=definition("cobble",NATIVE_SIDE_FLOW,"water",null,"cobblestone");
+        var recipes=new ArrayList<>(obsidian.project(FONT));
+        recipes.addAll(cobble.project(FONT));
+        var catalog=new ProducerRecipeCatalog(recipes);
+        var topology=ProducerTopologyTest.font();
+        var inv=new ProducerInventory(topology,()->{});
+        var channel=topology.channels().getFirst();
+        inv.manualFluidView(channel.sockets().getFirst(),()->true,(s,f)->true)
+            .fill(new FluidStack(Fluids.LAVA,1000),FluidAction.EXECUTE);
+        inv.manualFluidView(channel.sockets().getLast(),()->true,(s,f)->true)
+            .fill(new FluidStack(Fluids.WATER,1000),FluidAction.EXECUTE);
+        assertEquals(cobble.id(),catalog.match(FONT,channel,inv).orElseThrow().id());
+        inv.manualView(()->true,(s,i)->true).insertItem(topology.index(channel.modifier()),new ItemStack(Items.OBSIDIAN),false);
+        var selected=catalog.match(FONT,channel,inv).orElseThrow();
+        assertEquals(obsidian.id(),selected.id());
+        assertTrue(inv.consumeSockets(channel,selected.consumedSockets(channel)));
+        assertEquals(1,inv.count(channel.modifier()));
+        assertTrue(inv.socketFluid(channel.sockets().getFirst()).isEmpty());
+        assertEquals(1000,inv.socketFluid(channel.sockets().getLast()).getAmount());
+        assertTrue(catalog.match(FONT,channel,inv).isEmpty());
     }
     @Test void unsupportedCustomOverlapRejected() {
         assertThrows(IllegalArgumentException.class,()->definition("bad",CUSTOM_SIDE_FLOW,"water","gravel","netherrack"));
