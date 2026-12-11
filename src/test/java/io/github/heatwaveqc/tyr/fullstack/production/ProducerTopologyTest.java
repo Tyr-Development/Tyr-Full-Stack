@@ -21,7 +21,9 @@ class ProducerTopologyTest {
 
     @Test void geomancyHasApprovedDefaults() {
         var font = font();
-        assertEquals(11, font.slots().size());
+        assertEquals(13, font.slots().size());
+        assertEquals(6,font.slots().stream().filter(slot->slot.role()==Role.PRODUCT).count());
+        assertTrue(font.channels().stream().allMatch(channel->channel.outputs().size()==3));
         assertEquals(2, font.channels().size());
         assertEquals(Face.UP, font.exportFace());
         assertFalse(font.physicalWearFallback());
