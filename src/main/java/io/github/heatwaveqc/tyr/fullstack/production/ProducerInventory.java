@@ -281,26 +281,6 @@ public final class ProducerInventory {
         }
     }
 
-    /** Exact machine-owned fluid consumption, without external inventory callbacks.
-     * All sockets are checked before any local mutation; caller commits output in the same attempt.
-     */
-    boolean canConsumeSockets(Channel channel,Map<String,ProducerRecipeDefinition.Input> inputs) {
-        if(sealed || exporting) return false;
-        return inputs.entrySet().stream().allMatch(entry->channel.sockets().contains(entry.getKey())
-            && entry.getValue().consume()>0 && entry.getValue().matches(this,entry.getKey()));
-    }
-
-    boolean consumeSockets(Channel channel,Map<String,ProducerRecipeDefinition.Input> inputs) {
-        if(!canConsumeSockets(channel,inputs)) return false;
-        for(var entry:inputs.entrySet()) {
-            int index=topology.index(entry.getKey());
-            var remaining=fluids.get(index).copy();
-            remaining.shrink(entry.getValue().consume());
-            fluids.set(index,remaining.isEmpty()?FluidStack.EMPTY:remaining);
-        }
-        return true;
-    }
-
     /** Defensive snapshot for recipe matching/appearance, not an external reservoir. */
     public FluidStack socketFluid(String id) { return fluids.get(topology.index(id)).copy(); }
 

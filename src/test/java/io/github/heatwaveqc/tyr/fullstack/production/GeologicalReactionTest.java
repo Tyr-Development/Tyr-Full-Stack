@@ -67,17 +67,17 @@ class GeologicalReactionTest {
         assertEquals(reaction,definitions.geology().getFirst());
         assertTrue(matched.production().paymentOptions().getFirst().requirements().isEmpty());
     }
-    @Test void sourceProjectionConsumesLavaInEitherOrientationWithDerivedProductIndicator() {
+    @Test void sourceProjectionPricesExternalLavaInEitherOrientationWithDerivedProductIndicator() {
         var source=GeologicalReaction.decode(ResourceLocation.parse("test:obsidian"),JsonParser.parseString("""
             {"geometry":"native_side_source","first_fluid":"minecraft:lava",
              "second_fluid":"minecraft:water","result":"minecraft:obsidian"}
             """).getAsJsonObject());
         var recipes=source.project(FONT);
         assertEquals(2,recipes.size());
-        assertEquals(1000,recipes.getFirst().sockets().getFirst().consume());
-        assertEquals(0,recipes.getFirst().sockets().getLast().consume());
-        assertEquals(0,recipes.getLast().sockets().getFirst().consume());
-        assertEquals(1000,recipes.getLast().sockets().getLast().consume());
+        var expected=new ProductionRecipe.Requirement(StationaryFluidProvider.LAVA,1000);
+        for(var recipe:recipes)
+            assertEquals(List.of(expected),recipe.production().paymentOptions().getFirst().requirements());
+        assertEquals(recipes.getFirst().sockets().reversed(),recipes.getLast().sockets());
         assertEquals(key("obsidian"),recipes.getFirst().modifier().key());
         assertNull(source.substrate()); // machine selector is not a world condition
         assertTrue(source.matches(NATIVE_SIDE_SOURCE,key("lava"),key("water"),key("gravel")));
@@ -101,11 +101,35 @@ class GeologicalReactionTest {
         inv.manualView(()->true,(s,i)->true).insertItem(topology.index(channel.modifier()),new ItemStack(Items.OBSIDIAN),false);
         var selected=catalog.match(FONT,channel,inv).orElseThrow();
         assertEquals(obsidian.id(),selected.id());
-        assertTrue(inv.consumeSockets(channel,selected.consumedSockets(channel)));
         assertEquals(1,inv.count(channel.modifier()));
-        assertTrue(inv.socketFluid(channel.sockets().getFirst()).isEmpty());
+        assertEquals(1000,inv.socketFluid(channel.sockets().getFirst()).getAmount());
         assertEquals(1000,inv.socketFluid(channel.sockets().getLast()).getAmount());
-        assertTrue(catalog.match(FONT,channel,inv).isEmpty());
+        assertEquals(obsidian.id(),catalog.match(FONT,channel,inv).orElseThrow().id());
+    }
+    @Test void sourceAcceptsEitherExternalPaymentAndNeverUsesSocketContentsAsFunding() {
+        var source=GeologicalReaction.decode(ResourceLocation.parse("test:priced"),JsonParser.parseString("""
+            {"geometry":"native_side_source","first_fluid":"minecraft:lava",
+             "second_fluid":"minecraft:water","result":"minecraft:obsidian",
+             "payment_options":[{"requirements":[{"resource":"fluid:minecraft:lava","amount":1000}]},
+                                {"requirements":[{"resource":"test:mana","amount":42}]}]}
+            """).getAsJsonObject());
+        var production=source.project(FONT).getFirst().production();
+        var mana=new ProductionRecipe.ResourceKey("test:mana");
+        var lava=StationaryFluidProvider.LAVA;
+        assertTrue(ProductionPlanner.plan(production,List.of(),Map.of(),o->true,new Random(1)).isEmpty());
+        for(var pair:Map.of(lava,1000L,mana,42L).entrySet()) {
+            var reservoir=new ProductionPlanner.Reservoir("external",1,Map.of(pair.getKey(),pair.getValue()));
+            var plan=ProductionPlanner.plan(production,List.of(reservoir),Map.of(),o->true,new Random(1)).orElseThrow();
+            assertEquals(1,plan.allocations().size());
+            assertEquals(pair.getKey(),plan.allocations().getFirst().resource());
+            assertEquals(pair.getValue().longValue(),plan.allocations().getFirst().debit());
+        }
+        var free=JsonParser.parseString("""
+            {"geometry":"native_side_source","first_fluid":"minecraft:lava",
+             "second_fluid":"minecraft:water","result":"minecraft:obsidian",
+             "payment_options":[{"requirements":[]}]}
+            """).getAsJsonObject();
+        assertThrows(IllegalArgumentException.class,()->GeologicalReaction.decode(ResourceLocation.parse("test:free"),free));
     }
     @Test void unsupportedCustomOverlapRejected() {
         assertThrows(IllegalArgumentException.class,()->definition("bad",CUSTOM_SIDE_FLOW,"water","gravel","netherrack"));

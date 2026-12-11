@@ -60,20 +60,6 @@ class ProducerRecipeCatalogTest {
         var high=new ProducerRecipeDefinition(b.id(),b.topology(),b.sockets(),b.modifier(),b.tool(),1,b.production());
         assertEquals(high,new ProducerRecipeCatalog(List.of(a,high)).match(FONT,t.channels().getFirst(),inv).orElseThrow());
     }
-    @Test void socketConsumptionIsExplicitAndCannotExceedRequiredFluid() {
-        var data=JsonParser.parseString(EXAMPLE).getAsJsonObject();
-        var socket=data.getAsJsonArray("sockets").get(0).getAsJsonObject();
-        socket.addProperty("consume",1000);
-        var definition=ProducerRecipeCatalog.decode(ResourceLocation.parse("test:consumed"),data);
-        assertEquals(1000,definition.sockets().getFirst().consume());
-        assertEquals(0,definition.sockets().getLast().consume());
-        socket.addProperty("consume",1001);
-        assertThrows(IllegalArgumentException.class,()->ProducerRecipeCatalog.decode(ResourceLocation.parse("test:bad"),data));
-        socket.addProperty("consume",1);
-        socket.addProperty("kind","item");
-        assertThrows(IllegalArgumentException.class,()->ProducerRecipeCatalog.decode(ResourceLocation.parse("test:bad"),data));
-    }
-
     @Test void strictDecoderRejectsUnsupportedInputs() {
         var data=JsonParser.parseString(EXAMPLE).getAsJsonObject();
         data.getAsJsonObject("modifier").addProperty("amount",1);

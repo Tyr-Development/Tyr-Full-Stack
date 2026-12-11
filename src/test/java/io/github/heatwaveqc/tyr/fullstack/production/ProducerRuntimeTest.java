@@ -50,59 +50,6 @@ class ProducerRuntimeTest {
         for (int i=0;i<count;i++) runtime.tick(interval,100,world,rng);
     }
 
-    private static final ProducerRecipeDefinition.Input LAVA_BUCKET=new ProducerRecipeDefinition.Input(
-        ProducerRecipeDefinition.Kind.FLUID,net.minecraft.resources.ResourceLocation.parse("minecraft:lava"),1000,1000);
-
-    private static void fillSocket(ProducerRuntime runtime,String socket,net.minecraft.world.level.material.Fluid fluid) {
-        assertEquals(1000,runtime.inventory().manualFluidView(socket,()->true,(s,f)->true).fill(
-            new net.neoforged.neoforge.fluids.FluidStack(fluid,1000),
-            net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE));
-    }
-
-    private static World consumptiveWorld(ProducerRuntime runtime) {
-        return new World() {
-            @Override public Optional<ProducerRuntime.Job> job(Channel channel) {
-                if(!channel.id().equals("ns")) return super.job(channel);
-                if(!LAVA_BUCKET.matches(runtime.inventory(),"ns_a")) return Optional.empty();
-                return Optional.of(new ProducerRuntime.Job("source",30,recipe(paid),
-                    Map.of(COBBLE.item(),"ns_primary"),uniformCosts(recipe(paid),Map.of(),VirtualWear.NONE),
-                    Map.of("ns_a",LAVA_BUCKET)));
-            }
-        };
-    }
-
-    @Test void socketDebitProducesOnlyOneUnitAndRetainsOtherFluidAndIndependentChannel() {
-        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
-        fillSocket(runtime,"ns_a",net.minecraft.world.level.material.Fluids.LAVA);
-        fillSocket(runtime,"ns_b",net.minecraft.world.level.material.Fluids.WATER);
-        var world=consumptiveWorld(runtime);
-        ticks(runtime,world,100,100);
-        assertEquals(1,runtime.inventory().count("ns_primary"));
-        assertTrue(runtime.inventory().socketFluid("ns_a").isEmpty());
-        assertEquals(1000,runtime.inventory().socketFluid("ns_b").getAmount());
-        assertEquals(3,runtime.inventory().count("ew_primary"));
-        assertEquals(0,world.debits);
-        ticks(runtime,world,100,100);
-        assertEquals(1,runtime.inventory().count("ns_primary"));
-        assertEquals(6,runtime.inventory().count("ew_primary"));
-    }
-
-    @Test void blockedOutputOrFailedExternalPaymentDoesNotConsumeSocket() {
-        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
-        fillSocket(runtime,"ns_a",net.minecraft.world.level.material.Fluids.LAVA);
-        runtime.inventory().appendPaidProduct("ns_primary",new net.minecraft.world.item.ItemStack(
-            net.minecraft.world.item.Items.COBBLESTONE),65);
-        var world=consumptiveWorld(runtime);
-        world.paid=true;
-        ticks(runtime,world,30,30);
-        assertEquals(1000,runtime.inventory().socketFluid("ns_a").getAmount());
-        runtime.inventory().manualView(()->true,(s,i)->true).extractItem(ProducerTopologyTest.font().index("ns_primary"),64,false);
-        world.balance=0;
-        ticks(runtime,world,30,30);
-        assertEquals(1000,runtime.inventory().socketFluid("ns_a").getAmount());
-        assertEquals(1,runtime.inventory().count("ns_primary"));
-    }
-
     @Test void exactFreeRateAndIndependentChannelsAcrossSnapshot() {
         var topology=ProducerTopologyTest.font();
         var runtime=new ProducerRuntime(topology,()->{});

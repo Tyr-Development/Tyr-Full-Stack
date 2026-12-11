@@ -138,7 +138,7 @@ public final class ProducerRuntime {
 
     public enum Readiness { UNKNOWN, INVALID_CONFIGURATION, HARVEST_BLOCKED, READY }
     public enum CycleOutcome { NOT_RUN, PRODUCED, NO_HARVEST, NO_WORK, WORK_LIMITED,
-        OUTPUT_BLOCKED, CAPACITY_INVALID, INSUFFICIENT_ENERGY, PAYMENT_FAILED, INTERRUPTED, INPUT_DEPLETED }
+        OUTPUT_BLOCKED, CAPACITY_INVALID, INSUFFICIENT_ENERGY, PAYMENT_FAILED, INTERRUPTED }
 
     /** Nonpersistent, read-only boundary snapshot. Slot IDs identify the exact blocked outputs. */
     public record ChannelDiagnostic(Readiness readiness,CycleOutcome outcome,Set<String> harvestBlockedSlots,
@@ -168,12 +168,7 @@ public final class ProducerRuntime {
     }
 
     public record Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
-                      Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts,
-                      Map<String,ProducerRecipeDefinition.Input> consumedSockets) {
-        public Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
-                   Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts) {
-            this(fingerprint,ticksPerUnit,recipe,outputSlots,attemptCosts,Map.of());
-        }
+                      Map<String,String> outputSlots,Map<String,AttemptCost> attemptCosts) {
         public Job(String fingerprint,long ticksPerUnit,ProductionRecipe recipe,
                    Map<String,String> outputSlots,Map<ResourceKey,Long> operatingCosts,VirtualWear wear) {
             this(fingerprint,ticksPerUnit,recipe,outputSlots,uniformCosts(recipe,operatingCosts,wear));
@@ -183,7 +178,6 @@ public final class ProducerRuntime {
             Objects.requireNonNull(recipe);
             outputSlots=Map.copyOf(outputSlots);
             attemptCosts=Map.copyOf(attemptCosts);
-            consumedSockets=Map.copyOf(consumedSockets);
             if (fingerprint.isBlank() || fingerprint.length()>4096 || ticksPerUnit<1
                 || !outputSlots.keySet().equals(recipe.outputs().stream().map(Outcome::item)
                     .collect(java.util.stream.Collectors.toSet()))
@@ -272,11 +266,6 @@ public final class ProducerRuntime {
                     continue;
                 }
                 anyAttemptable=true;
-                if (!inventory.canConsumeSockets(channel,j.consumedSockets())) {
-                    diagnostics[i]=new ChannelDiagnostic(Readiness.INVALID_CONFIGURATION,CycleOutcome.INPUT_DEPLETED,blocked,0,0);
-                    setWork(i,ProducerCycle.Work.idle());
-                    continue;
-                }
                 if (inventory.congested(channel)) {
                     diagnostics[i]=new ChannelDiagnostic(readiness,CycleOutcome.OUTPUT_BLOCKED,blocked,0,0);
                     setWork(i,ProducerCycle.Work.idle());
@@ -308,9 +297,6 @@ public final class ProducerRuntime {
                         if (invalidated[i] || revisions[i]!=revision || !environment.live()) {
                             outcomeState=CycleOutcome.INTERRUPTED; break;
                         }
-                        if(!inventory.canConsumeSockets(channel,j.consumedSockets())) {
-                            outcomeState=CycleOutcome.INPUT_DEPLETED; break;
-                        }
                         if(!j.recipe().outputs().stream().allMatch(outcome->fits(channel,j,outcome))) {
                             outcomeState=CycleOutcome.OUTPUT_BLOCKED; break;
                         }
@@ -325,8 +311,7 @@ public final class ProducerRuntime {
                         var bound=plan.orElseThrow();
                         attempts++;
                         var payment=PaymentExecutor.payOnceResult(bound,resolver,
-                            ()->!invalidated[i] && revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome())
-                                && inventory.canConsumeSockets(channel,j.consumedSockets()));
+                            ()->!invalidated[i] && revisions[i]==revision && environment.live() && fits(channel,j,bound.outcome()));
                         if (payment!=PaymentExecutor.AttemptResult.PAID) {
                             outcomeState=switch(payment) {
                                 case UNFUNDED -> CycleOutcome.INSUFFICIENT_ENERGY;
@@ -339,10 +324,6 @@ public final class ProducerRuntime {
                         if(wearResult==ProducerInventory.WearResult.REJECTED) {
                             outcomeState=CycleOutcome.PAYMENT_FAILED; break;
                         }
-                        if (!inventory.consumeSockets(channel,j.consumedSockets())) {
-                            outcomeState=CycleOutcome.PAYMENT_FAILED; break;
-                        }
-                        if (!j.consumedSockets().isEmpty()) previewNeeded=true;
                         if (j.attemptCosts().get(bound.outcome().item()).yields()) {
                             if (!inventory.appendForSettlement(j.outputSlots().get(bound.outcome().item()),
                                 resolve(bound.outcome()),bound.outcome().count())) {
@@ -364,8 +345,7 @@ public final class ProducerRuntime {
                 if(!invalidated[i] && revisions[i]==revision) {
                     if(done==budget && budget<due) outcomeState=CycleOutcome.WORK_LIMITED;
                     diagnostics[i]=new ChannelDiagnostic(readiness,outcomeState,blocked,channelProduced,(int)done);
-                    setWork(i, !inventory.canConsumeSockets(channel,j.consumedSockets())
-                        ? ProducerCycle.Work.idle() : work.settled(j.ticksPerUnit(),done));
+                    setWork(i,work.settled(j.ticksPerUnit(),done));
                 }
             }
             if(!previewNeeded) running=anyAttemptable;
