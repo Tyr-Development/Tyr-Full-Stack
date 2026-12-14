@@ -71,14 +71,23 @@ Verified organization repository1487436489, owner365746652. Transfer retained re
       "verified_by": "heatwaveqc",
       "workstream": "Full Stack approved organization migration / Standards #135"
     },
-    "actions.setting.patterns_allowed_count": {
-      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
-      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7563326056",
+    "actions.setting.patterns_allowed_4": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135#issuecomment-7706763007",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7708902558",
       "kind": "nonsecret",
-      "value": 3,
-      "verified_at": "2026-12-09T19:35:05Z",
+      "value": "Tyr-Development/Tyr-Standards-Transition/.github/workflows/standalone-module-ci.yml@36e5713e7b2de10575a1bc8d4064c3e01ddba1be",
+      "verified_at": "2026-12-14T18:03:52Z",
       "verified_by": "heatwaveqc",
-      "workstream": "Full Stack approved organization migration / Standards #135"
+      "workstream": "Standards #135 temporary CI caller proof"
+    },
+    "actions.setting.patterns_allowed_count": {
+      "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135#issuecomment-7706763007",
+      "evidence": "https://github.com/Tyr-Development/Tyr-Full-Stack/issues/1#issuecomment-7708902558",
+      "kind": "nonsecret",
+      "value": 4,
+      "verified_at": "2026-12-14T18:03:52Z",
+      "verified_by": "heatwaveqc",
+      "workstream": "Standards #135 temporary CI caller proof"
     },
     "actions.setting.template_release_workflow_id": {
       "authorization": "https://github.com/heatwaveqc/Tyr-Development-Standards/issues/135",
