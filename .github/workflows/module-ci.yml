@@ -12,7 +12,7 @@ permissions:
   actions: read
 jobs:
   module:
-    uses: Tyr-Development/Tyr-Standards-Transition/.github/workflows/standalone-module-ci.yml@36e5713e7b2de10575a1bc8d4064c3e01ddba1be
+    uses: Tyr-Development/Tyr-Development-Standards/.github/workflows/standalone-module-ci.yml@36e5713e7b2de10575a1bc8d4064c3e01ddba1be
     with:
       gradle_version: '9.2.1'
       mod_id: tyr_full_stack
