@@ -70,7 +70,7 @@ public record GeologicalReaction(ResourceLocation id, Geometry geometry, Resourc
         var drops=defaultDrops(outputs);
         if(json.has("normal_drops")) {
             var values=json.getAsJsonObject("normal_drops");
-            for(var block:values.keySet()) drops.put(block,key(values,block).toString());
+            for(var generated:values.keySet()) drops.put(generated,key(values,generated).toString());
         }
         return new GeologicalReaction(id,geometry,first,key(json,block?"second_block":"second_fluid"),
             json.has("substrate")?key(json,"substrate"):null,
