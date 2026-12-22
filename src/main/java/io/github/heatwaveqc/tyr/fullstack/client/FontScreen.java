@@ -15,6 +15,19 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 /** Two distinct production tracks with hoverable diagnostics and true buffer counts. */
 @EventBusSubscriber(modid="tyr_full_stack",value=Dist.CLIENT)
 public final class FontScreen extends AbstractContainerScreen<FontMenu> {
+    /** Expose actual recipe results only, so a disabled test pack has no public entry. */
+    @SubscribeEvent public static void creative(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) {
+        if(event.getTabKey()!=net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS) return;
+        var level=net.minecraft.client.Minecraft.getInstance().level;
+        if(level==null) return;
+        var recipes=level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING);
+        recipes.stream().filter(holder->holder.id().getNamespace().equals("tyr_full_stack")
+            && holder.id().getPath().startsWith("geomantic_font/"))
+            .sorted(java.util.Comparator.comparing(holder->holder.id().getPath()))
+            .map(holder->holder.value().getResultItem(level.registryAccess()))
+            .filter(stack->stack.is(FontRegistration.ITEM.get()))
+            .forEach(stack->event.accept(stack.copy()));
+    }
     @SubscribeEvent public static void reload(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager->FontRenderer.reset());
     }
@@ -29,6 +42,18 @@ public final class FontScreen extends AbstractContainerScreen<FontMenu> {
         imageWidth=198; imageHeight=198;
     }
 
+    @Override protected void init() {
+        super.init();
+        for(int i=0;i<3;i++) {
+            int id=i;
+            var text=Component.literal(i==0?"?":i==1?"<":">");
+            var button=net.minecraft.client.gui.components.Button.builder(text,b->{
+                if(minecraft.gameMode!=null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId,id);
+            }).bounds(leftPos+131+i*20,topPos+17,18,16).build();
+            button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(label(i==0?"guide":i==1?"previous":"next")));
+            addRenderableWidget(button);
+        }
+    }
     @Override protected void renderBg(GuiGraphics g,float partial,int x,int y) {
         int l=leftPos,t=topPos;
         g.fill(l,t,l+imageWidth,t+imageHeight,0xffbb9060);
@@ -43,20 +68,21 @@ public final class FontScreen extends AbstractContainerScreen<FontMenu> {
     }
     @Override protected void renderLabels(GuiGraphics g,int mouseX,int mouseY) {
         g.drawCenteredString(font,title,99,5,0xfff2d29a);
-        g.drawString(font,label(menu.enabled()?"tool":"disabled"),10,21,0xffe4d2ad,false);
+        if(menu.page()==0) g.drawString(font,label(menu.enabled()?"tool":"disabled"),10,21,0xffe4d2ad,false);
+        else g.drawString(font,Component.translatable("font.tyr_full_stack.page",menu.page(),menu.pages()),8,21,0xffe4d2ad,false);
         for(int i=0;i<2;i++) {
             int y=49+33*i;
             int color=i==0?0xff84ded0:0xffc1acf2;
             g.drawString(font,i==0?"N":"E",20,y-10,color,false);
             g.drawString(font,i==0?"S":"W",44,y-10,color,false);
             g.drawCenteredString(font,label("seed"),71,y-10,color);
-            g.drawCenteredString(font,label(i==0?"ns":"ew"),150,y-10,color);
+            g.drawCenteredString(font,label(menu.page()>0?"example":i==0?"ns":"ew"),150,y-10,color);
             var ready=ProducerRuntime.Readiness.values()[menu.status(i,0)];
             var outcome=ProducerRuntime.CycleOutcome.values()[menu.status(i,1)];
             boolean error=outcome==ProducerRuntime.CycleOutcome.INSUFFICIENT_ENERGY
                 || outcome==ProducerRuntime.CycleOutcome.PAYMENT_FAILED || outcome==ProducerRuntime.CycleOutcome.OUTPUT_BLOCKED
                 || outcome==ProducerRuntime.CycleOutcome.CAPACITY_INVALID || outcome==ProducerRuntime.CycleOutcome.INTERRUPTED;
-            String symbol=ready==ProducerRuntime.Readiness.INVALID_CONFIGURATION?"X":
+            String symbol=menu.page()>0?"→":ready==ProducerRuntime.Readiness.INVALID_CONFIGURATION?"X":
                 ready==ProducerRuntime.Readiness.UNKNOWN?"?":error?"!":"→";
             g.drawCenteredString(font,symbol,99,y+4,error || symbol.equals("X")?0xffff7168:color);
         }
@@ -84,6 +110,10 @@ public final class FontScreen extends AbstractContainerScreen<FontMenu> {
             }
         }
         g.pose().popPose();
+        if(menu.page()>0) {
+            if(hoveredSlot!=null && hoveredSlot.hasItem()) renderTooltip(g,x,y);
+            return;
+        }
         for(int i=0;i<2;i++) if(isHovering(84,48+33*i,29,18,x,y)) {
             var state=ProducerRuntime.Readiness.values()[menu.status(i,0)];
             var outcome=ProducerRuntime.CycleOutcome.values()[menu.status(i,1)];

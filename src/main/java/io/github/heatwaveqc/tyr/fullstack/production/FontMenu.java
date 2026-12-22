@@ -14,12 +14,15 @@ public final class FontMenu extends AbstractContainerMenu {
     public static final List<String> IDS=List.of("core","ns_a","ns_b","ns_modifier","ns_primary","ns_secondary","ns_tertiary",
             "ew_a","ew_b","ew_modifier","ew_primary","ew_secondary","ew_tertiary");
     private final SimpleContainer view=new SimpleContainer(IDS.size());
-    private final SimpleContainerData data=new SimpleContainerData(20);
+    private final SimpleContainerData data=new SimpleContainerData(22);
     private final FontTile tile;
+    private ProducerDefinitions shown;
+    private List<GeologicalReaction> examples=List.of();
     static boolean supports(ProducerTopology layout) {
-        return layout.channels().size()==2 && layout.slots().size()==IDS.size()
-            && layout.channels().getFirst().id().equals("ns") && layout.channels().getLast().id().equals("ew")
-            && layout.slots().stream().allMatch(s->IDS.contains(s.id()));
+        var expected=FontRegistration.bundledTopology();
+        return layout.channels().equals(expected.channels()) && layout.slots().size()==IDS.size()
+            && layout.slots().stream().allMatch(s->IDS.contains(s.id())
+                && (s.role()!=ProducerTopology.Role.SOCKET || s.fluid()!=null));
     }
     static String target(Direction face,double y) {
         if(!face.getAxis().isHorizontal()) return null;
@@ -56,8 +59,41 @@ public final class FontMenu extends AbstractContainerMenu {
     public int status(int track,int field) { return data.get(13+track*3+field); }
     public boolean enabled() { return data.get(19)!=0; }
 
+    public int page() { return data.get(20); }
+    public int pages() { return data.get(21); }
+
+    @Override public boolean clickMenuButton(Player player,int button) {
+        if(tile==null || !stillValid(player) || !getCarried().isEmpty() || button<0 || button>2) return false;
+        refresh();
+        if(pages()==0) return false;
+        int page=page();
+        if(button==0) page=page==0?1:0;
+        else if(page>0) page=1+Math.floorMod(page-1+(button==1?-1:1),pages());
+        data.set(20,page);
+        if(page>0) {
+            // Replace only the display container. No real slot is writable in guide mode.
+            for(int i=0;i<IDS.size();i++) view.setItem(i,ItemStack.EMPTY);
+            for(int i=0;i<19;i++) data.set(i,0);
+            for(int row=0;row<2;row++) {
+                int index=(page-1)*2+row;
+                if(index>=examples.size()) break;
+                var cells=FontGuide.row(examples.get(index));
+                for(int col=0;col<cells.size();col++) view.setItem(1+row*6+col,cells.get(col));
+            }
+        } else refresh();
+        return true;
+    }
+
     private void refresh() {
         if(tile==null) return;
+        var definitions=ProducerRecipeReload.definitions();
+        if(shown!=definitions) {
+            shown=definitions;
+            examples=FontGuide.examples(definitions);
+            data.set(20,0);
+            data.set(21,(examples.size()+1)/2);
+        }
+        if(page()!=0) return;
         var inventory=tile.inventory();
         for(int i=0;i<IDS.size();i++) {
             var id=IDS.get(i);
@@ -86,7 +122,7 @@ public final class FontMenu extends AbstractContainerMenu {
 
     @Override public void clicked(int index,int button,ClickType type,Player player) {
         if(index<0 || index>=IDS.size()) { super.clicked(index,button,type,player); return; }
-        if(tile==null || !stillValid(player)) return;
+        if(tile==null || page()!=0 || !stillValid(player)) return;
         if(type==ClickType.QUICK_MOVE) { quickMoveStack(player,index); return; }
         if(type!=ClickType.PICKUP) return;
         String id=IDS.get(index);
@@ -97,7 +133,7 @@ public final class FontMenu extends AbstractContainerMenu {
     }
 
     @Override public ItemStack quickMoveStack(Player player,int index) {
-        if(tile==null || !stillValid(player) || index<0 || index>=IDS.size()) return ItemStack.EMPTY;
+        if(tile==null || page()!=0 || !stillValid(player) || index<0 || index>=IDS.size()) return ItemStack.EMPTY;
         var result=tile.take(player,IDS.get(index),Integer.MAX_VALUE);
         if(!result.isEmpty()) player.getInventory().placeItemBackInInventory(result);
         refresh();

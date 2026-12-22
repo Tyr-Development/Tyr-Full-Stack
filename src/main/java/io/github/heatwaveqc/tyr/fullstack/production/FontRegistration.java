@@ -60,7 +60,16 @@ public final class FontRegistration {
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(Registries.ITEM,ModIdentity.ID);
     private static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(Registries.MENU,ModIdentity.ID);
     public static final DeferredHolder<Item,BlockItem> ITEM=ITEMS.register("geomantic_font",()->
-        new BlockItem(FONT.get(),new Item.Properties()));
+        new BlockItem(FONT.get(),new Item.Properties()) {
+            @Override public void appendHoverText(ItemStack stack,Item.TooltipContext context,List<Component> lines,
+                    net.minecraft.world.item.TooltipFlag flag) {
+                super.appendHoverText(stack,context,lines,flag);
+                var appearance=FontAppearance.fromItem(stack);
+                if(!appearance.equals(FontAppearance.DEFAULT))
+                    lines.add(BuiltInRegistries.BLOCK.get(appearance.stone()).getName().copy().append(" • ")
+                        .append(BuiltInRegistries.ITEM.get(appearance.inlay()).getDescription()));
+            }
+        });
     public static final DeferredHolder<MenuType<?>,MenuType<FontMenu>> MENU=MENUS.register("geomantic_font",()->
         new MenuType<>(FontMenu::new,FeatureFlags.DEFAULT_FLAGS));
 

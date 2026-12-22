@@ -22,5 +22,17 @@
   "font.tyr_full_stack.capacity_invalid": "Insufficient buffer capacity or invalid cost.",
   "font.tyr_full_stack.insufficient_energy": "Missing reaction supplies or tool repair energy.",
   "font.tyr_full_stack.payment_failed": "A provider failed to deliver the quoted amount.",
-  "font.tyr_full_stack.interrupted": "Configuration or supply changed during production."
+  "font.tyr_full_stack.interrupted": "Configuration or supply changed during production.",
+  "font.tyr_full_stack.guide": "Toggle the reaction guide with an empty cursor.",
+  "font.tyr_full_stack.previous": "Previous reactions",
+  "font.tyr_full_stack.next": "Next reactions",
+  "font.tyr_full_stack.page": "Guide %s/%s",
+  "font.tyr_full_stack.example": "Outcomes",
+  "font.tyr_full_stack.retained": "Retained",
+  "font.tyr_full_stack.external": "External cost per attempt",
+  "font.tyr_full_stack.chance": "Weight %s / %s",
+  "font.tyr_full_stack.silk": "Silk Touch gives %s",
+  "font.tyr_full_stack.normal": "Normally gives %s",
+  "font.tyr_full_stack.wear": "Tool wear is separate",
+  "font.tyr_full_stack.either": "or"
 }

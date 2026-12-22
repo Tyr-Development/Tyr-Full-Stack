@@ -49,6 +49,15 @@ class FontPackTest {
         var defs=new ProducerDefinitions(Map.of(font,layout),new ProducerRecipeCatalog(recipes),reactions);
         assertTrue(FontMenu.supports(layout));
         assertFalse(defs.contacts().isEmpty());
+        var guide=FontGuide.examples(defs);
+        assertTrue(guide.stream().anyMatch(r->r.id().getPath().equals("vanilla/stone")));
+        assertFalse(guide.stream().anyMatch(r->r.id().getPath().equals("vanilla/cobblestone")));
+        var stone=guide.stream().filter(r->r.id().getPath().equals("vanilla/stone")).findFirst().orElseThrow();
+        var example=FontGuide.row(stone);
+        assertTrue(example.getFirst().is(net.minecraft.world.item.Items.LAVA_BUCKET));
+        assertTrue(example.get(1).is(net.minecraft.world.item.Items.WATER_BUCKET));
+        assertTrue(example.get(2).isEmpty());
+        assertTrue(example.get(3).is(net.minecraft.world.item.Items.STONE));
         var hot=reactions.stream().filter(r->r.id().getPath().equals("astral/hot")).findFirst().orElseThrow();
         assertEquals(800,hot.totalWeight());
         assertEquals("minecraft:sand",hot.blockAt(798).toString());
@@ -86,6 +95,21 @@ class FontPackTest {
         }
         assertEquals(Set.of("ars","botania","primal","malum","astral","theurgy","forbidden","roots",
                 "witchery","aura","psi","occultism","goety","vitae","pastel","archives"),names);
+    }
+    @Test void appearanceRoundTripAndAutomaticRange() {
+        var stone=ResourceLocation.parse("minecraft:stone_bricks");
+        var inlay=ResourceLocation.parse("minecraft:emerald");
+        var style=new FontAppearance(stone,inlay);
+        assertEquals(style,FontAppearance.read(style.save()));
+        var data=style.save();
+        data.putString("stone","unknown:material");
+        assertEquals(FontAppearance.DEFAULT,FontAppearance.read(data));
+        var origin=new net.minecraft.core.BlockPos(15,64,15);
+        var access=new FontAccess(UUID.randomUUID(),origin,ProviderDiscovery.Range.DEFAULT);
+        assertTrue(access.allowed(origin.offset(2,-1,-2),Direction.NORTH));
+        assertFalse(access.allowed(origin,Direction.NORTH));
+        assertFalse(access.allowed(origin.above(2),Direction.NORTH));
+        assertFalse(access.allowed(origin.east(3),Direction.NORTH));
     }
     @Test void priceTableAndHitRegions() throws Exception {
         var json=read(root.resolve("tyr_full_stack/font.json"));
