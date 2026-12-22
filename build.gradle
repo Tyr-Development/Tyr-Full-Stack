@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
@@ -41,3 +42,40 @@ tasks.withType(Jar).configureEach {
     from('LICENSE')
     from('THIRD_PARTY_NOTICES.md')
 }
+
+// DRAFT ONLY. Remove this isolated compile fixture and pin the verified public 0.3.0 JAR before handoff.
+// The client adapters and the five pinned common source files are never bundled in Full Stack.
+def libraryCandidate = '99c0082702196e6bb1ff67881b6dece0127a1378'
+def sourceDigests = [
+    'TyrLibrary.java': '441b9843014519e3e007e37e7cf890ff23ae53715328cb051779cb8ed2f8b7df',
+    'registry/RegistrationCatalog.java': '55ac745b448f26ac42363df922f93549192b5c90d4f20ec9e73139c547d34d33',
+    'discovery/MachineDiscovery.java': '7f0550e6e3f20fb2d4eb9c6f1bf289927834be72e95c42e9de57bf6c3444f0da',
+    'discovery/MachineDisplay.java': '28f1829a62fad0911cad6370b4f99c1b4511ec41aab0d26d24fc74b73e654bf7',
+    'discovery/MachinePages.java': '63aacdca273e1e93666b8b3c1afa4ce5d487d461e5a3a2d106fd98824fc1d8ba',
+]
+def candidateSources = layout.buildDirectory.dir("library-source/" + libraryCandidate)
+def fetchCandidate = tasks.register("fetchCandidateSources") {
+    inputs.properties(sourceDigests)
+    outputs.dir(candidateSources)
+    doLast {
+        sourceDigests.each { relative, digest ->
+            def file = candidateSources.get().file(relative).asFile
+            def url = new URI("https://raw.githubusercontent.com/Tyr-Development/Tyr-Library/" + libraryCandidate +
+                "/src/main/java/io/github/heatwaveqc/tyr/library/" + relative)
+            byte[] bytes = url.toURL().bytes
+            if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != digest)
+                throw new GradleException("Unexpected source for " + relative)
+            file.parentFile.mkdirs()
+            file.bytes = bytes
+        }
+    }
+}
+def compileCandidate = tasks.register('compileCandidate', JavaCompile) {
+    dependsOn fetchCandidate
+    source candidateSources
+    classpath = configurations.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir("library-classes")
+}
+def libraryClasses = files(compileCandidate.flatMap { it.destinationDirectory })
+tasks.named('compileJava', JavaCompile) { classpath += libraryClasses }
+dependencies { testImplementation libraryClasses }

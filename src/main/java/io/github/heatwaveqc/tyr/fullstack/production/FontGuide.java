@@ -24,7 +24,7 @@ final class FontGuide {
         }
         return chosen.values().stream().sorted(Comparator.comparing(r->r.production().outputs().getFirst().item())).toList();
     }
-    private static Component label(String name,Object... args) {
+    static Component label(String name,Object... args) {
         return Component.translatable("font.tyr_full_stack."+name,args);
     }
     private static ItemStack input(ProducerRecipeDefinition.Input in) {
@@ -46,27 +46,31 @@ final class FontGuide {
         cells.add(input(recipe.modifier()));
         for(var output:recipe.production().outputs()) {
             var icon=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(output.item())));
-            var lore=new ArrayList<Component>();
-            if(reaction.totalWeight()>1) lore.add(label("chance",output.weight(),reaction.totalWeight()));
-            String drop=recipe.normalDrops().get(output.item());
-            if(drop!=null) {
-                var item=BuiltInRegistries.ITEM.get(ResourceLocation.parse(drop));
-                lore.add(label("normal",item.getDescription()));
-                lore.add(label("silk",icon.getHoverName()));
-            }
-            if(recipe.production().paymentOptions().stream().noneMatch(group->group.requirements().isEmpty()))
-                lore.add(label("external"));
-            for(var group:recipe.production().paymentOptions()) {
-                if(group!=recipe.production().paymentOptions().getFirst()) lore.add(label("either"));
-                for(var req:group.requirements()) {
-                    var id=req.resource().id();
-                    lore.add(Component.literal(req.amount()+(id.startsWith("fluid:")?" mB ":" ")+id.replaceFirst("^fluid:","")));
-                }
-            }
-            lore.add(label("wear"));
+            var lore=notes(reaction,output);
             icon.set(DataComponents.LORE,new ItemLore(lore));
             cells.add(icon);
         }
         return cells;
+    }
+    static List<Component> notes(GeologicalReaction reaction,ProductionRecipe.Outcome output) {
+        var lore=new ArrayList<Component>();
+        if(reaction.totalWeight()>1) lore.add(label("chance",output.weight(),reaction.totalWeight()));
+        String drop=reaction.normalDrops().get(output.item());
+        if(drop!=null) {
+            var item=BuiltInRegistries.ITEM.get(ResourceLocation.parse(drop));
+            lore.add(label("normal",item.getDescription()));
+            lore.add(label("silk",BuiltInRegistries.ITEM.get(ResourceLocation.parse(output.item())).getDescription()));
+        }
+        if(reaction.production().paymentOptions().stream().noneMatch(group->group.requirements().isEmpty()))
+            lore.add(label("external"));
+        for(var group:reaction.production().paymentOptions()) {
+            if(group!=reaction.production().paymentOptions().getFirst()) lore.add(label("either"));
+            for(var req:group.requirements()) {
+                var id=req.resource().id();
+                lore.add(Component.literal(req.amount()+(id.startsWith("fluid:")?" mB ":" ")+id.replaceFirst("^fluid:","")));
+            }
+        }
+        lore.add(label("wear"));
+        return List.copyOf(lore);
     }
 }

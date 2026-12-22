@@ -34,5 +34,10 @@
   "font.tyr_full_stack.silk": "Silk Touch gives %s",
   "font.tyr_full_stack.normal": "Normally gives %s",
   "font.tyr_full_stack.wear": "Tool wear is separate",
-  "font.tyr_full_stack.either": "or"
+  "font.tyr_full_stack.either": "or",
+  "font.tyr_full_stack.viewer_socket": "Side socket",
+  "font.tyr_full_stack.viewer_target": "Target selector",
+  "font.tyr_full_stack.viewer_normal": "Without Silk Touch",
+  "font.tyr_full_stack.viewer_silk": "Requires Silk Touch",
+  "font.tyr_full_stack.viewer_more": "See the Font guide for full costs"
 }
