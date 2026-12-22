@@ -1,0 +1,9 @@
+{
+  "geometry": "native_side_source",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "goety:end_mineral",
+  "result": "goety:end_stone_slate",
+  "normal_drops": {
+    "goety:end_stone_slate": "goety:cobbled_end_stone"
+  }
+}

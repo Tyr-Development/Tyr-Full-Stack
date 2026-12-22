@@ -1,0 +1,41 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "arcanearchives:material_interface"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:stone_bricks"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "C": {
+      "item": "arcanearchives:material_interface"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "minecraft:stone_bricks",
+          "inlay": "arcanearchives:material_interface"
+        }
+      }
+    }
+  }
+}

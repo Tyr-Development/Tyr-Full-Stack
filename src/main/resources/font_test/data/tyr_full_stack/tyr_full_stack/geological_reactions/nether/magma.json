@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "minecraft:lava",
+  "substrate": "minecraft:magma_block",
+  "result": "minecraft:magma_block"
+}

@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "pastel:liquid_crystal",
+  "second_fluid": "minecraft:water",
+  "result": "minecraft:calcite"
+}

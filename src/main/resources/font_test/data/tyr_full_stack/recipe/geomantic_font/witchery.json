@@ -1,0 +1,41 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "witchery:attuned_stone"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:mossy_stone_bricks"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "C": {
+      "item": "witchery:attuned_stone"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "minecraft:mossy_stone_bricks",
+          "inlay": "witchery:attuned_stone"
+        }
+      }
+    }
+  }
+}

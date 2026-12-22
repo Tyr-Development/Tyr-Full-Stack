@@ -1,0 +1,49 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "malum:twisted_rock"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "malum:earthen_spirited_glass"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "malum:earthen_spirit"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "malum:twisted_rock"
+    },
+    "G": {
+      "item": "malum:earthen_spirited_glass"
+    },
+    "C": {
+      "item": "malum:earthen_spirit"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "malum:twisted_rock",
+          "inlay": "malum:earthen_spirit"
+        }
+      }
+    }
+  }
+}

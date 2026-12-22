@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "eternal_starlight:ether",
+  "second_fluid": "pastel:humus",
+  "substrate": "eternal_starlight:nightfall_mud",
+  "result": "eternal_starlight:nightfall_mud"
+}

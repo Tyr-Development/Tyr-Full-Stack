@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "astralsorcery:liquid_starlight",
+  "substrate": "forbidden_arcanus:darkstone",
+  "result": "forbidden_arcanus:darkstone"
+}

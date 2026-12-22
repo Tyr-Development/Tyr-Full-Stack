@@ -1,0 +1,6 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "extrabotany:fluidedmana",
+  "second_fluid": "minecraft:lava",
+  "result": "botania:livingrock"
+}

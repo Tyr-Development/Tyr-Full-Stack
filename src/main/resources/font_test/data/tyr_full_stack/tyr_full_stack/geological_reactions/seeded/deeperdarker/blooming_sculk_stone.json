@@ -1,0 +1,10 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "goety:void",
+  "substrate": "deeperdarker:blooming_sculk_stone",
+  "result": "deeperdarker:blooming_sculk_stone",
+  "normal_drops": {
+    "deeperdarker:blooming_sculk_stone": "deeperdarker:cobbled_sculk_stone"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "astralsorcery:liquid_starlight",
+  "second_fluid": "minecraft:water",
+  "result": "minecraft:packed_ice"
+}

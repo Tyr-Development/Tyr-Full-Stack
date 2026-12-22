@@ -1,0 +1,7 @@
+{
+  "geometry": "seeded_cobble",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "minecraft:water",
+  "substrate": "minecraft:sandstone",
+  "result": "minecraft:sandstone"
+}

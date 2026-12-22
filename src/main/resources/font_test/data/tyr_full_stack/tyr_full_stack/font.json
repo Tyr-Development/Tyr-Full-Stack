@@ -1,0 +1,13 @@
+{
+  "interval_ticks": 100,
+  "repair": {
+    "neoforge:fe": 256,
+    "botania:mana": 120,
+    "ars_nouveau:source": 8,
+    "fluid:evilcraft:blood": 5,
+    "fluid:neovitae:essentia_vitae_source": 5,
+    "goety:soul_energy": 1,
+    "mahoutsukai:mahou": 1,
+    "fluid:extrabotany:fluidedmana": 0.12
+  }
+}

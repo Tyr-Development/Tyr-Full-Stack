@@ -6,13 +6,22 @@ import static io.github.heatwaveqc.tyr.fullstack.production.ProducerRecipeDefini
 import static io.github.heatwaveqc.tyr.fullstack.production.ProducerTopology.*;
 
 /** One immutable topology/recipe snapshot; no dangling or structurally impossible definitions. */
-public record ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes, List<GeologicalReaction> geology) {
+public record ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes, List<GeologicalReaction> geology,
+        Optional<FontSettings> font,Map<GeologicalWorldInteractions.Contact,GeologicalReaction> contacts) {
+    public ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes,
+            List<GeologicalReaction> geology,Optional<FontSettings> font) {
+        this(topologies,recipes,geology,font,GeologicalWorldInteractions.index(geology));
+    }
+    public ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes,List<GeologicalReaction> geology) {
+        this(topologies,recipes,geology,Optional.empty());
+    }
     public static final ProducerDefinitions EMPTY=new ProducerDefinitions(Map.of(),new ProducerRecipeCatalog(List.of()));
     public ProducerDefinitions(Map<ResourceLocation,ProducerTopology> topologies,ProducerRecipeCatalog recipes) {
         this(topologies,recipes,List.of());
     }
     public ProducerDefinitions {
         geology=List.copyOf(geology);
+        contacts=Map.copyOf(contacts);
         Objects.requireNonNull(recipes);
         var layouts=new HashMap<>(topologies);
         var minimums=new HashMap<ResourceLocation,Map<String,Integer>>();

@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "goety:end_mineral",
+  "second_fluid": "minecraft:lava",
+  "result": "minecraft:end_stone"
+}

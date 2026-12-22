@@ -188,4 +188,44 @@ class ProductionPlannerTest {
         assertEquals(1,plan.physicalDamage());
         assertEquals(List.of(new Allocation("near",MANA,4,4),new Allocation("far",MANA,4,4)),plan.allocations());
     }
+
+    @Test void strictRepairChoosesNearestAffordableCurrencyAfterBaseReservation() {
+        var wear=new VirtualWear(1,0,Map.of(FE,256L,MANA,120L));
+        var recipe=recipe(group(new Requirement(MANA,6)));
+        var stores=List.of(storage("far",3,FE,256),storage("near",1,MANA,125));
+        assertTrue(canPlan(recipe,stores,Map.of(),wear,o->true));
+        var p=plan(recipe,stores,Map.of(),wear,o->true,new Random(2)).orElseThrow();
+        assertEquals(List.of(new Allocation("near",MANA,6,6),new Allocation("far",FE,256,256)),p.allocations());
+        var near=List.of(storage("near",1,MANA,126),storage("far",3,FE,256));
+        assertEquals(List.of(new Allocation("near",MANA,126,126)),
+            plan(recipe,near,Map.of(),wear,o->true,new Random(2)).orElseThrow().allocations());
+    }
+    @Test void sharedRoundingUsesOnlyPaidPostUnbreakingDamageAndExpiresAtBoundary() {
+        var liquid=StationaryFluidProvider.LIQUID_MANA;
+        var batch=new RepairBatch(Map.of(liquid,25L));
+        var costs=Map.of(SAND.item(),new AttemptCost(true,Map.of(),new VirtualWear(1,0,Map.of(liquid,3L))));
+        var stores=List.of(storage("tank",1,liquid,1));
+        var empty=List.<Reservoir>of();
+        var rng=new Random(45);
+        var recipe=recipe(group());
+        // Abandoned quotes cannot pay future attempts.
+        assertTrue(planAttempts(recipe,stores,costs,o->true,rng,false,batch).isPresent());
+        assertTrue(planAttempts(recipe,empty,costs,o->true,rng,false,batch).isEmpty());
+        long total=0;
+        for(int point=1;point<=100;point++) {
+            var plan=planAttempts(recipe,(point>1 && point<=8)?empty:stores,costs,o->true,rng,false,batch).orElseThrow();
+            total+=plan.allocations().stream().mapToLong(Allocation::debit).sum();
+            batch.paid();
+            assertEquals(Math.ceilDiv(3*point,25),total);
+        }
+        var unbreaking=Map.of(SAND.item(),new AttemptCost(true,Map.of(),new VirtualWear(1,5,Map.of(liquid,3L))));
+        var noLoss=new Random(4) { @Override public long nextLong(long bound) { return 1; } };
+        var plan=planAttempts(recipe,stores,unbreaking,o->true,noLoss,false,batch).orElseThrow();
+        assertEquals(0,plan.allocations().getFirst().debit());
+        batch.paid();
+        assertTrue(planAttempts(recipe,empty,costs,o->true,rng,false,batch).isEmpty());
+        assertTrue(planAttempts(recipe,stores,costs,o->true,rng,false,batch).isPresent());
+        batch.paid();
+        assertTrue(planAttempts(recipe,empty,costs,o->true,rng,false,new RepairBatch(Map.of(liquid,25L))).isEmpty());
+    }
 }

@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_source",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "minecraft:water",
+  "result": "minecraft:obsidian"
+}
