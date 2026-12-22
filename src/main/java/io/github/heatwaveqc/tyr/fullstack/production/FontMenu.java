@@ -17,6 +17,7 @@ public final class FontMenu extends AbstractContainerMenu {
     private final SimpleContainerData data=new SimpleContainerData(22);
     private final FontTile tile;
     private ProducerDefinitions shown;
+    private long revision=-1;
     private List<GeologicalReaction> examples=List.of();
     static boolean supports(ProducerTopology layout) {
         var expected=FontRegistration.bundledTopology();
@@ -80,7 +81,7 @@ public final class FontMenu extends AbstractContainerMenu {
                 var cells=FontGuide.row(examples.get(index));
                 for(int col=0;col<cells.size();col++) view.setItem(1+row*6+col,cells.get(col));
             }
-        } else refresh();
+        } else { revision=-1; refresh(); }
         return true;
     }
 
@@ -89,11 +90,13 @@ public final class FontMenu extends AbstractContainerMenu {
         var definitions=ProducerRecipeReload.definitions();
         if(shown!=definitions) {
             shown=definitions;
+            revision=-1;
             examples=FontGuide.examples(definitions);
             data.set(20,0);
             data.set(21,(examples.size()+1)/2);
         }
-        if(page()!=0) return;
+        if(page()!=0 || revision==tile.revision()) return;
+        revision=tile.revision();
         var inventory=tile.inventory();
         for(int i=0;i<IDS.size();i++) {
             var id=IDS.get(i);

@@ -52,7 +52,7 @@ public final class ProducerRecipeReload extends SimpleJsonResourceReloadListener
         for(var reaction:geology) recipes.addAll(reaction.project(FontRegistration.ID));
         var settings=manager.getResource(ResourceLocation.parse("tyr_full_stack:tyr_full_stack/font.json")).map(resource->{
             try(var reader=resource.openAsReader()) {
-                return FontSettings.decode(JsonParser.parseReader(reader).getAsJsonObject());
+                return FontSettings.decode(JsonParser.parseReader(reader).getAsJsonObject(),recipes);
             } catch(IOException failure) { throw new UncheckedIOException(failure); }
         });
         var next=new ProducerDefinitions(layouts,new ProducerRecipeCatalog(recipes),geology,settings);

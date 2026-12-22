@@ -157,6 +157,8 @@ public final class FontRegistration {
         private final java.util.Random random=new java.util.Random();
         private FontAppearance appearance=FontAppearance.DEFAULT;
         private boolean visualDirty=true;
+        private long revision;
+        long revision() { return revision; }
         private CompoundTag lastVisual;
         private FontDisplay display=FontDisplay.EMPTY;
 
@@ -164,7 +166,7 @@ public final class FontRegistration {
             super(TILE.get(),pos,state,ProducerRecipeReload.definitions().topologies().getOrDefault(ID,bundledTopology()));
         }
         @Override protected Object configurationIdentity() { return ProducerRecipeReload.definitions(); }
-        @Override public void setChanged() { visualDirty=true; super.setChanged(); }
+        @Override public void setChanged() { revision++; visualDirty=true; super.setChanged(); }
         @Override protected void saveAdditional(CompoundTag data,HolderLookup.Provider lookup) {
             super.saveAdditional(data,lookup);
             if(owner!=null) data.putUUID("owner",owner);
@@ -175,6 +177,7 @@ public final class FontRegistration {
             owner=data.hasUUID("owner")?data.getUUID("owner"):null;
             appearance=FontAppearance.read(data.getCompound("appearance"));
             current=null;
+            revision++;
             visualDirty=true;
         }
 
@@ -187,12 +190,7 @@ public final class FontRegistration {
                 if(enabled()) {
                     var settings=current.font().orElseThrow();
                     var access=new FontAccess(owner,getBlockPos(),ProviderDiscovery.Range.DEFAULT);
-                    var fluids=new HashSet<>(StationaryFluidProvider.DEFAULT_FLUIDS);
-                    for(var recipe:current.recipes().definitions()) if(recipe.topology().equals(ID))
-                        for(var option:recipe.production().paymentOptions()) for(var req:option.requirements())
-                            if(req.resource().id().startsWith("fluid:")) fluids.add(req.resource());
-                    for(var key:settings.prices().keySet()) if(key.id().startsWith("fluid:")) fluids.add(key);
-                    environment=providerEnvironment(access,fluids,settings);
+                    environment=providerEnvironment(access,settings);
                 }
             }
             if(environment!=null) {
@@ -265,7 +263,7 @@ public final class FontRegistration {
             handleUpdateTag(packet.getTag(),lookup);
         }
 
-        private ProducerRuntime.Environment providerEnvironment(FontAccess access,Set<ResourceKey> fluidWhitelist,FontSettings settings) {
+        private ProducerRuntime.Environment providerEnvironment(FontAccess access,FontSettings settings) {
             if(!live() || !(getLevel() instanceof ServerLevel server))
                 throw new IllegalStateException("Provider environment requires loaded server tile");
             java.util.function.BooleanSupplier attached=()->live() && getLevel()==server;
@@ -273,7 +271,7 @@ public final class FontRegistration {
             providers.add(new ForgeEnergyProvider(server,attached,access));
             providers.addAll(StationaryMagicProvider.installed(server,attached,access));
             providers.addAll(AdditionalMagicProviders.installed(server,attached,access));
-            providers.add(new StationaryFluidProvider(server,attached,access,fluidWhitelist));
+            providers.add(new StationaryFluidProvider(server,attached,access,settings.fluids()));
             var installed=List.copyOf(providers);
             return ProviderDiscovery.environment(channel->miningJob(channel,settings.prices(),Map.of()),
                 ()->ProviderDiscovery.discover(getBlockPos(),access.range(),server::hasChunkAt,attached,installed),attached,settings.divisors());

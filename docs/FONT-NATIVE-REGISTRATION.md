@@ -1,5 +1,7 @@
 # Native Font registration (#3)
 
+> Historical implementation notes. See the [current opt-in Font guide](GEOMANTIC-FONT.md) for activation, interaction types, content and remaining QA.
+
 Eighth source slice: concrete block and block-entity registry entries (tyr_full_stack:geomantic_font), existing generic persistent runtime, combined immutable topology/recipe server reload, structural cross-validation, native intrinsic tool quote, and deterministic recipe/input/work fingerprint. The native registration follows the verified sibling Economy EntityBlock/DeferredRegister pattern (659f10fb64f800a9050efa8e465522d863231623), native stack harvest/speed and enchantment patterns from Progression NativeHarvest/OwnedWear (92f41740c78201693a2285346b9e68987f23b841). No new dependency.
 
 The registered shell is intentionally technical/inert: no block-item, survival acquisition, public capability, ticking, bucket/menu, drops, or production. It is unbreakable by normal mining, piston-blocking and has a temporary vanilla smooth-stone model reference (not final art). Technical ID may be inspected by admin commands only after separately authorized game testing. This is an explicit temporary discoverability exception, not a public product; public activation requires actual removal/access policy, block item and searchable variants, assets, recipes and viewers. No full build, boot or release. Command replacement or destructive mod action is not yet a safe stateful lifecycle.

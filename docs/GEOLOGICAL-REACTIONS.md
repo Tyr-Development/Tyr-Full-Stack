@@ -1,5 +1,7 @@
 # Geological reactions — first shared world/Font pilot (#3)
 
+> Historical implementation notes. See the [current opt-in Font guide](GEOMANTIC-FONT.md) for activation, interaction types, content and remaining QA.
+
 Owner-approved direction: declare custom geology once, adapt to native world contacts and the existing Font recipe catalog. No fake Level, native registry introspection, new producer scheduler, or global fluid scan. Existing native world behavior remains authoritative for mirrored reactions.
 
 Server datapacks may define records at `data/<namespace>/tyr_full_stack/geological_reactions/<path>.json`. The existing producer reload publishes the geometry and generated producer recipes together in one immutable snapshot, cleared at server stop. IDs are the datapack resource IDs; reversed distinct fluid pairs receive a generated /reversed ID. The current Font projection uses two retained full 1000mB sockets and a retained exact-item substrate or automatically derived source-product indicator (or empty modifier), one to three mutually exclusive weighted generated block outcomes and configurable external base payment; normal installed tool wear remains separately quoted.

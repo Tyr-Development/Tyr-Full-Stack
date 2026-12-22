@@ -113,15 +113,16 @@ class FontPackTest {
     }
     @Test void priceTableAndHitRegions() throws Exception {
         var json=read(root.resolve("tyr_full_stack/font.json"));
-        var settings=FontSettings.decode(json);
+        var settings=FontSettings.decode(json,List.of());
         assertEquals(100,settings.interval());
+        assertTrue(settings.fluids().containsAll(Set.of(StationaryFluidProvider.BLOOD,StationaryFluidProvider.VITAE,StationaryFluidProvider.LIQUID_MANA)));
         assertEquals(256L,settings.prices().get(ForgeEnergyProvider.RESOURCE));
         assertEquals(5L,settings.prices().get(StationaryFluidProvider.VITAE));
         assertEquals(5L,settings.prices().get(StationaryFluidProvider.BLOOD));
         assertEquals(12L,settings.prices().get(StationaryFluidProvider.LIQUID_MANA));
         assertEquals(Map.of(StationaryFluidProvider.LIQUID_MANA,100L),settings.divisors());
         json.getAsJsonObject("repair").addProperty("neoforge:fe",-1);
-        assertThrows(IllegalArgumentException.class,()->FontSettings.decode(json));
+        assertThrows(IllegalArgumentException.class,()->FontSettings.decode(json,List.of()));
         assertEquals("ns_a",FontMenu.target(Direction.NORTH,0.4));
         assertEquals("ns_b",FontMenu.target(Direction.SOUTH,0.4));
         assertEquals("ew_a",FontMenu.target(Direction.EAST,0.4));

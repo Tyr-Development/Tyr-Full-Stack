@@ -5,10 +5,13 @@ import java.util.*;
 import static io.github.heatwaveqc.tyr.fullstack.production.ProductionRecipe.ResourceKey;
 
 /** Server datapack settings. Decimal prices are represented by exact integer ratios. */
-public record FontSettings(int interval,Map<ResourceKey,Long> prices,Map<ResourceKey,Long> divisors) {
+public record FontSettings(int interval,Map<ResourceKey,Long> prices,Map<ResourceKey,Long> divisors,Set<ResourceKey> fluids) {
     public FontSettings {
         prices=Map.copyOf(prices);
         divisors=Map.copyOf(divisors);
+        fluids=Set.copyOf(fluids);
+        if(fluids.size()>64 || fluids.stream().anyMatch(k->!k.id().matches("fluid:[a-z0-9_.-]+:[a-z0-9_./-]+")))
+            throw new IllegalArgumentException("Invalid Font fluid whitelist");
         if(interval<1 || interval>ProducerCycle.MAX_INTERVAL || prices.isEmpty() || prices.size()>64
                 || !prices.keySet().containsAll(divisors.keySet())
                 || prices.values().stream().anyMatch(n->n<1 || n>Integer.MAX_VALUE)
@@ -16,7 +19,7 @@ public record FontSettings(int interval,Map<ResourceKey,Long> prices,Map<Resourc
             throw new IllegalArgumentException("Invalid Font interval or repair price");
     }
 
-    static FontSettings decode(JsonObject data) {
+    static FontSettings decode(JsonObject data,List<ProducerRecipeDefinition> recipes) {
         if(!data.keySet().equals(Set.of("interval_ticks","repair")))
             throw new IllegalArgumentException("Expected interval_ticks and repair");
         var prices=new LinkedHashMap<ResourceKey,Long>();
@@ -31,6 +34,11 @@ public record FontSettings(int interval,Map<ResourceKey,Long> prices,Map<Resourc
             prices.put(key,decimal.movePointRight(scale).longValueExact());
             if(scale>0) divisors.put(key,java.math.BigInteger.TEN.pow(scale).longValueExact());
         }
-        return new FontSettings(data.get("interval_ticks").getAsBigDecimal().intValueExact(),prices,divisors);
+        var fluids=new HashSet<ResourceKey>();
+        for(var key:prices.keySet()) if(key.id().startsWith("fluid:")) fluids.add(key);
+        for(var recipe:recipes) if(recipe.topology().equals(FontRegistration.ID))
+            for(var group:recipe.production().paymentOptions()) for(var need:group.requirements())
+                if(need.resource().id().startsWith("fluid:")) fluids.add(need.resource());
+        return new FontSettings(data.get("interval_ticks").getAsBigDecimal().intValueExact(),prices,divisors,fluids);
     }
 }
