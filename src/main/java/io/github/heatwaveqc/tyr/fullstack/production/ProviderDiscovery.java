@@ -156,7 +156,13 @@ public final class ProviderDiscovery {
     public static ProducerRuntime.Environment environment(
             Function<ProducerTopology.Channel,Optional<ProducerRuntime.Job>> jobs,
             Supplier<Cycle> discover,BooleanSupplier live) {
+        return environment(jobs,discover,live,Map.of());
+    }
+    static ProducerRuntime.Environment environment(
+            Function<ProducerTopology.Channel,Optional<ProducerRuntime.Job>> jobs,
+            Supplier<Cycle> discover,BooleanSupplier live,Map<ResourceKey,Long> divisors) {
         return new ProducerRuntime.Environment() {
+            public Map<ResourceKey,Long> repairDivisors() { return divisors; }
             private Cycle cycle;
             private boolean boundary;
             public Optional<ProducerRuntime.Job> job(ProducerTopology.Channel channel) { return jobs.apply(channel); }
@@ -184,6 +190,6 @@ public final class ProviderDiscovery {
     private static boolean requiresResources(ProducerRuntime.Job job) {
         return job.recipe().paymentOptions().stream().anyMatch(g->!g.requirements().isEmpty())
             || job.attemptCosts().values().stream().anyMatch(a->!a.operatingCosts().isEmpty()
-                || !a.wear().costPerPoint().isEmpty());
+                || (a.wear().damagePoints()>0 && !a.wear().costPerPoint().isEmpty()));
     }
 }

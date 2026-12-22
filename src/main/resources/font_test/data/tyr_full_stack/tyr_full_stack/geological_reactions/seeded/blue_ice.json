@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:water",
+  "second_fluid": "astralsorcery:liquid_starlight",
+  "substrate": "minecraft:blue_ice",
+  "result": "minecraft:blue_ice"
+}

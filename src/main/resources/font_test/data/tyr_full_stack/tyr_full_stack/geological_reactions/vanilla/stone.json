@@ -1,0 +1,6 @@
+{
+  "geometry": "native_down",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "minecraft:water",
+  "result": "minecraft:stone"
+}

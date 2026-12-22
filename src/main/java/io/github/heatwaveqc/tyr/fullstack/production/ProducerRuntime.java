@@ -206,6 +206,7 @@ public final class ProducerRuntime {
         }
         default boolean live() { return true; }
         /** Optional lazy shared snapshot lifetime; never called during readiness preview. */
+        default Map<ResourceKey,Long> repairDivisors() { return Map.of(); }
         default void beginBoundary() {}
         default void endBoundary() {}
     }
@@ -245,6 +246,7 @@ public final class ProducerRuntime {
         busy=true;
         try {
             environment.beginBoundary();
+            var repairs=new RepairBatch(environment.repairDivisors());
             int completed=0, attempts=0;
             boolean anyAttemptable=false;
             int first=nextChannel;
@@ -311,7 +313,7 @@ public final class ProducerRuntime {
                         boolean physical=inventory.supportsPhysicalWear(channel.tool());
                         Optional<Plan> plan;
                         try {
-                            plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),outcome->true,random,physical);
+                            plan=planAttempts(j.recipe(),reservoirs,j.attemptCosts(),outcome->true,random,physical,repairs);
                         } catch(ArithmeticException invalidPrice) {
                             outcomeState=CycleOutcome.CAPACITY_INVALID; break;
                         }
@@ -328,6 +330,7 @@ public final class ProducerRuntime {
                             };
                             break;
                         }
+                        repairs.paid();
                         var wearResult=inventory.applyPhysicalWear(channel.tool(),bound.physicalDamage());
                         if(wearResult==ProducerInventory.WearResult.REJECTED) {
                             outcomeState=CycleOutcome.PAYMENT_FAILED; break;

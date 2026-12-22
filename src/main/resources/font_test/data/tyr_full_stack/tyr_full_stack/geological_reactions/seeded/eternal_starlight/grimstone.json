@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "eternal_starlight:ether",
+  "second_fluid": "minecraft:water",
+  "substrate": "eternal_starlight:grimstone",
+  "result": "eternal_starlight:grimstone"
+}

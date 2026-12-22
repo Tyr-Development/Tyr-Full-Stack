@@ -1,0 +1,45 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "astralsorcery:marble_runed"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "astralsorcery:rock_crystal"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "astralsorcery:marble_runed"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "C": {
+      "item": "astralsorcery:rock_crystal"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "astralsorcery:marble_runed",
+          "inlay": "astralsorcery:rock_crystal"
+        }
+      }
+    }
+  }
+}

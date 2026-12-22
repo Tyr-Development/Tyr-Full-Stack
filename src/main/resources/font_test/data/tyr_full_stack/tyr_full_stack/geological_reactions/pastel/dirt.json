@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "pastel:humus",
+  "second_fluid": "minecraft:water",
+  "result": "minecraft:dirt"
+}

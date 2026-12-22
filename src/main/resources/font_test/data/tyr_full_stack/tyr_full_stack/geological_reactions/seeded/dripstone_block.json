@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:water",
+  "second_fluid": "pastel:liquid_crystal",
+  "substrate": "minecraft:dripstone_block",
+  "result": "minecraft:dripstone_block"
+}

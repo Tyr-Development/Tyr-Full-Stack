@@ -1,0 +1,45 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "occultism:otherstone_bricks"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "occultism:spirit_attuned_gem"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "occultism:otherstone_bricks"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "C": {
+      "item": "occultism:spirit_attuned_gem"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "occultism:otherstone_bricks",
+          "inlay": "occultism:spirit_attuned_gem"
+        }
+      }
+    }
+  }
+}

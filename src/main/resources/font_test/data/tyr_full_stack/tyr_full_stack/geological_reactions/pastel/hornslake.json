@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "pastel:dragonrot",
+  "second_fluid": "pastel:midnight_solution",
+  "result": "pastel:hornslake"
+}

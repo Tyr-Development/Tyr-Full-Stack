@@ -146,6 +146,7 @@ public abstract class ProducerBlockEntity extends BlockEntity {
                         java.util.List<ProductionPlanner.Reservoir> previous,ProductionPlanner.Plan plan) {
                     return environment.afterPayment(previous,plan);
                 }
+                public java.util.Map<ProductionRecipe.ResourceKey,Long> repairDivisors() { return environment.repairDivisors(); }
                 public void beginBoundary() { environment.beginBoundary(); }
                 public void endBoundary() { environment.endBoundary(); }
                 public boolean live() { return ProducerBlockEntity.this.live() && runtime==captured

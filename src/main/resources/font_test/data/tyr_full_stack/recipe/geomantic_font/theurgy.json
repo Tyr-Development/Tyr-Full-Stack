@@ -1,0 +1,41 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "theurgy:alchemical_niter_earthen_matters_abundant"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:stone_bricks"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "C": {
+      "item": "theurgy:alchemical_niter_earthen_matters_abundant"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "minecraft:stone_bricks",
+          "inlay": "theurgy:alchemical_niter_earthen_matters_abundant"
+        }
+      }
+    }
+  }
+}

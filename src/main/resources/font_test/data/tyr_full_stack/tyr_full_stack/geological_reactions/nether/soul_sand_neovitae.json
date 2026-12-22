@@ -1,0 +1,6 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "neovitae:essentia_vitae_source",
+  "second_fluid": "minecraft:lava",
+  "result": "minecraft:soul_sand"
+}

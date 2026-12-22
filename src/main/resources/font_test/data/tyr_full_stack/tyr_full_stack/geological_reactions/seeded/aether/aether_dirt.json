@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "astralsorcery:liquid_starlight",
+  "second_fluid": "pastel:humus",
+  "substrate": "aether:aether_dirt",
+  "result": "aether:aether_dirt"
+}

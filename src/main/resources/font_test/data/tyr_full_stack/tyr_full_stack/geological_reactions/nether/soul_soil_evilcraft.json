@@ -1,0 +1,6 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "evilcraft:blood",
+  "second_fluid": "astralsorcery:liquid_starlight",
+  "result": "minecraft:soul_soil"
+}

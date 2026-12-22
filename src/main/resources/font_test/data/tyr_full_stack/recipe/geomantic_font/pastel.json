@@ -1,0 +1,45 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "pastel:topaz_glass"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "pastel:topaz_shard"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:tuff"
+    },
+    "G": {
+      "item": "pastel:topaz_glass"
+    },
+    "C": {
+      "item": "pastel:topaz_shard"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "minecraft:tuff",
+          "inlay": "pastel:topaz_shard"
+        }
+      }
+    }
+  }
+}

@@ -118,43 +118,103 @@ public final class ProductionPlanner {
 
     public static Optional<Plan> planAttempts(ProductionRecipe recipe,List<Reservoir> reservoirs,
             Map<String,AttemptCost> attempts,Predicate<Outcome> outputFits,RandomGenerator random,boolean physicalFallback) {
-        Objects.requireNonNull(recipe);
-        Objects.requireNonNull(outputFits);
-        Objects.requireNonNull(random);
+        return planAttempts(recipe,reservoirs,attempts,outputFits,random,physicalFallback,new RepairBatch(Map.of()));
+    }
+
+    /** One boundary's fractional prices. Only a confirmed debit earns rounding credit. */
+    static final class RepairBatch {
+        private final Map<ResourceKey,Long> denominators;
+        private final Map<ResourceKey,Long> credit=new LinkedHashMap<>();
+        private ResourceKey pending;
+        private long remainder;
+        RepairBatch(Map<ResourceKey,Long> denominators) { this.denominators=Map.copyOf(denominators); }
+
+        private long quote(ResourceKey key,long rate,int points,boolean bind) {
+            long divisor=denominators.getOrDefault(key,1L);
+            long units=Math.subtractExact(Math.multiplyExact(rate,points),credit.getOrDefault(key,0L));
+            long charge=Math.ceilDiv(units,divisor);
+            if(bind && divisor>1) {
+                pending=key;
+                remainder=Math.floorMod(-units,divisor);
+            }
+            return charge;
+        }
+        void paid() {
+            if(pending!=null) credit.put(pending,remainder);
+            pending=null;
+        }
+    }
+
+    private record Funding(List<Need> needs,List<Reservoir> sources,ResourceKey repair) {}
+
+    // Choose a single affordable repair currency per attempt, including any mandatory
+    // requirement on the same store. A prepaid fraction still works after its tank empties.
+    private static Funding funding(PaymentGroup group,AttemptCost attempt,List<Reservoir> sorted,
+                                   RepairBatch batch,boolean physical) {
+        var wear=attempt.wear();
+        var base=needs(group,attempt.operatingCosts());
+        var selected=select(base,sorted);
+        if(selected.size()!=base.size()) return null;
+        if(physical || wear.damagePoints()==0) return new Funding(base,selected,null);
+        var keys=wear.costPerPoint().keySet().stream().sorted(Comparator.comparing(ResourceKey::id)).toList();
+        var charges=new LinkedHashMap<ResourceKey,Long>();
+        for(var key:keys) {
+            long cost=batch.quote(key,wear.costPerPoint().get(key),wear.damagePoints(),false);
+            if(cost==0) return new Funding(base,selected,key);
+            charges.put(key,cost);
+        }
+        for(var source:sorted) for(var key:keys) {
+            long charge=charges.get(key);
+            if(source.usable(key)<charge) continue;
+            long reserved=0;
+            for(var need:base) if(need.resource().equals(key)) reserved=need.total();
+            if(source.usable(key)-charge<reserved) continue;
+            var combined=new LinkedHashMap<>(attempt.operatingCosts());
+            combined.merge(key,charge,Math::addExact);
+            var required=needs(group,combined);
+            return new Funding(required,select(required,sorted),key);
+        }
+        return null;
+    }
+
+    static Optional<Plan> planAttempts(ProductionRecipe recipe,List<Reservoir> reservoirs,
+            Map<String,AttemptCost> attempts,Predicate<Outcome> outputFits,RandomGenerator random,
+            boolean physicalFallback,RepairBatch batch) {
+        batch.pending=null;
         if (!attempts.keySet().equals(recipe.outputs().stream().map(Outcome::item)
                 .collect(java.util.stream.Collectors.toSet())))
             throw new IllegalArgumentException("Missing outcome attempt costs");
-        if(!physicalFallback && attempts.values().stream().anyMatch(a->a.wear().damagePoints()>0 && a.wear().costPerPoint().isEmpty()))
-            return Optional.empty();
-        var sorted=ordered(reservoirs);
-        var costs=new LinkedHashMap<ResourceKey,Long>();
-        for(var attempt:attempts.values())
-            maximumCosts(attempt.operatingCosts(),physicalFallback?VirtualWear.NONE:attempt.wear()).forEach((key,value)->costs.merge(key,value,Math::max));
         if (!recipe.outputs().stream().allMatch(outputFits)) return Optional.empty();
-
-        for (int i = 0; i < recipe.paymentOptions().size(); i++) {
-            var needs = needs(recipe.paymentOptions().get(i), costs);
-            var selected = select(needs,sorted);
-            if (selected.size() != needs.size()) continue;
-
-            Outcome outcome = chooseOutcome(recipe.outputs(), random);
-            var attempt=attempts.get(outcome.item());
-            // Preflight all possible costs before random selection; pay only the selected attempt.
-            needs=needs(recipe.paymentOptions().get(i),maximumCosts(attempt.operatingCosts(),physicalFallback?VirtualWear.NONE:attempt.wear()));
-            selected=select(needs,sorted);
-            var actualOperating = new LinkedHashMap<>(attempt.operatingCosts());
-            if(!physicalFallback) attempt.wear().rollCosts(random).forEach((key, value) -> actualOperating.merge(key, value, Math::addExact));
-            var allocations = new ArrayList<Allocation>();
-            for (int j = 0; j < needs.size(); j++) {
-                Need need = needs.get(j);
-                int chance = need.requirement() == null ? 0 : need.requirement().chanceFor(outcome);
-                boolean consume = chance == CERTAIN || (chance > 0 && random.nextInt(CERTAIN) < chance);
-                long debit = Math.addExact(actualOperating.getOrDefault(need.resource(), 0L), consume ? need.baseAmount() : 0);
-                allocations.add(new Allocation(selected.get(j).id(), need.resource(), need.total(), debit));
+        var sorted=ordered(reservoirs);
+        options: for (int i=0;i<recipe.paymentOptions().size();i++) {
+            var group=recipe.paymentOptions().get(i);
+            var quotes=new LinkedHashMap<String,Funding>();
+            for(var entry:attempts.entrySet()) {
+                var quote=funding(group,entry.getValue(),sorted,batch,physicalFallback);
+                if(quote==null) continue options;
+                quotes.put(entry.getKey(),quote);
             }
-            int damage=physicalFallback?attempt.wear().rollDamage(random):0;
+            Outcome outcome=chooseOutcome(recipe.outputs(),random);
+            var attempt=attempts.get(outcome.item());
+            var quote=quotes.get(outcome.item());
+            var actualOperating=new LinkedHashMap<>(attempt.operatingCosts());
+            int damage=attempt.wear().rollDamage(random);
+            if(quote.repair()!=null) {
+                var key=quote.repair();
+                long charge=batch.quote(key,attempt.wear().costPerPoint().get(key),damage,true);
+                actualOperating.merge(key,charge,Math::addExact);
+                damage=0;
+            }
+            var allocations=new ArrayList<Allocation>();
+            for(int j=0;j<quote.needs().size();j++) {
+                Need need=quote.needs().get(j);
+                int chance=need.requirement()==null?0:need.requirement().chanceFor(outcome);
+                boolean consume=chance==CERTAIN || (chance>0 && random.nextInt(CERTAIN)<chance);
+                long debit=Math.addExact(actualOperating.getOrDefault(need.resource(),0L),consume?need.baseAmount():0);
+                allocations.add(new Allocation(quote.sources().get(j).id(),need.resource(),need.total(),debit));
+            }
             if(damage>0) damage=coverWear(allocations,sorted,attempt.wear().costPerPoint(),damage);
-            return Optional.of(new Plan(i, outcome, allocations,damage));
+            return Optional.of(new Plan(i,outcome,allocations,damage));
         }
         return Optional.empty();
     }
@@ -189,23 +249,11 @@ public final class ProductionPlanner {
     public static boolean canPlan(ProductionRecipe recipe, List<Reservoir> reservoirs,
                                   Map<ResourceKey,Long> operatingCosts, VirtualWear wear,
                                   Predicate<Outcome> outputFits) {
-        if(wear.damagePoints()>0 && wear.costPerPoint().isEmpty()) return false;
         var sorted=ordered(reservoirs);
-        var costs=maximumCosts(Map.copyOf(operatingCosts),wear);
-        if (!recipe.outputs().stream().allMatch(outputFits)) return false;
-        for (var group:recipe.paymentOptions()) {
-            var needs=needs(group,costs);
-            if (select(needs,sorted).size()==needs.size()) return true;
-        }
-        return false;
-    }
-
-    private static Map<ResourceKey,Long> maximumCosts(Map<ResourceKey,Long> fixedCosts, VirtualWear wear) {
-        if (fixedCosts.values().stream().anyMatch(value -> value <= 0))
-            throw new IllegalArgumentException("Operating costs must be positive or absent");
-        var costs=new LinkedHashMap<>(fixedCosts);
-        wear.maximumCosts().forEach((key,value)->costs.merge(key,value,Math::addExact));
-        return costs;
+        if(!recipe.outputs().stream().allMatch(outputFits)) return false;
+        var cost=new AttemptCost(true,operatingCosts,wear);
+        var batch=new RepairBatch(Map.of());
+        return recipe.paymentOptions().stream().anyMatch(group->funding(group,cost,sorted,batch,false)!=null);
     }
 
     private static List<Reservoir> select(List<Need> needs,List<Reservoir> sorted) {

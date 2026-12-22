@@ -44,11 +44,19 @@ public final class ProducerRecipeReload extends SimpleJsonResourceReloadListener
             var id=ResourceLocation.fromNamespaceAndPath(key.getNamespace(),
                 key.getPath().substring(geologicalPrefix.length(),key.getPath().length()-5));
             try(var reader=entry.getValue().openAsReader()) {
-                geology.add(GeologicalReaction.decode(id,JsonParser.parseReader(reader).getAsJsonObject()));
+                var reaction=GeologicalReaction.decode(id,JsonParser.parseReader(reader).getAsJsonObject());
+                if(reaction.available()) geology.add(reaction);
             } catch(IOException failure) { throw new UncheckedIOException(failure); }
         }
         var recipes=new java.util.ArrayList<>(ProducerRecipeCatalog.decode(data).definitions());
         for(var reaction:geology) recipes.addAll(reaction.project(FontRegistration.ID));
-        active=new ProducerDefinitions(layouts,new ProducerRecipeCatalog(recipes),geology);
+        var settings=manager.getResource(ResourceLocation.parse("tyr_full_stack:tyr_full_stack/font.json")).map(resource->{
+            try(var reader=resource.openAsReader()) {
+                return FontSettings.decode(JsonParser.parseReader(reader).getAsJsonObject());
+            } catch(IOException failure) { throw new UncheckedIOException(failure); }
+        });
+        var next=new ProducerDefinitions(layouts,new ProducerRecipeCatalog(recipes),geology,settings);
+        GeologicalWorldInteractions.install(geology);
+        active=next;
     }
 }

@@ -1,0 +1,45 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "ars_nouveau:sourcestone"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ars_elemental:glyph_conjure_terrain"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "ars_nouveau:sourcestone"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "C": {
+      "item": "ars_elemental:glyph_conjure_terrain"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "ars_nouveau:sourcestone",
+          "inlay": "ars_elemental:glyph_conjure_terrain"
+        }
+      }
+    }
+  }
+}

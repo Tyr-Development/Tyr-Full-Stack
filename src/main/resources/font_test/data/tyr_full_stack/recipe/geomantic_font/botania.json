@@ -1,0 +1,49 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:item_exists",
+      "item": "botania:livingrock"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "botania:mana_glass"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "botania:rune_earth"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SHS"
+  ],
+  "key": {
+    "S": {
+      "item": "botania:livingrock"
+    },
+    "G": {
+      "item": "botania:mana_glass"
+    },
+    "C": {
+      "item": "botania:rune_earth"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "tyr_full_stack:geomantic_font",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "font": {
+          "stone": "botania:livingrock",
+          "inlay": "botania:rune_earth"
+        }
+      }
+    }
+  }
+}

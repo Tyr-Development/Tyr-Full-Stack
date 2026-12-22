@@ -1,0 +1,7 @@
+{
+  "geometry": "native_side_block",
+  "first_fluid": "minecraft:lava",
+  "second_block": "minecraft:blue_ice",
+  "substrate": "goety:end_soil",
+  "result": "minecraft:obsidian"
+}

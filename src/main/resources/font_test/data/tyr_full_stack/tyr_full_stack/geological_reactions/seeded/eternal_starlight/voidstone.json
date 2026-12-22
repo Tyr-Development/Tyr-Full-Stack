@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "eternal_starlight:ether",
+  "second_fluid": "minecraft:lava",
+  "substrate": "eternal_starlight:voidstone",
+  "result": "eternal_starlight:voidstone"
+}

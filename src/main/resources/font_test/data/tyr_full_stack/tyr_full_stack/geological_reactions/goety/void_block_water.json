@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_source",
+  "first_fluid": "goety:void",
+  "second_fluid": "minecraft:water",
+  "result": "goety:void_block"
+}

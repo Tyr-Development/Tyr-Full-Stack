@@ -1,0 +1,10 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:lava",
+  "second_fluid": "pastel:dragonrot",
+  "substrate": "pastel:blackslag",
+  "result": "pastel:blackslag",
+  "normal_drops": {
+    "pastel:blackslag": "pastel:cobbled_blackslag"
+  }
+}

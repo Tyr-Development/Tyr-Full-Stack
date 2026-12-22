@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_source",
+  "first_fluid": "goety:void",
+  "second_fluid": "goety:end_mineral",
+  "result": "goety:void_block"
+}

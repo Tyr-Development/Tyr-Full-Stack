@@ -1,0 +1,15 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "astralsorcery:liquid_starlight",
+  "second_fluid": "minecraft:lava",
+  "outputs": [
+    {
+      "item": "minecraft:sand",
+      "weight": 799
+    },
+    {
+      "item": "astralsorcery:aquamarine_shale",
+      "weight": 1
+    }
+  ]
+}

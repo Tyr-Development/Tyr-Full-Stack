@@ -1,0 +1,7 @@
+{
+  "geometry": "custom_side_flow",
+  "first_fluid": "minecraft:water",
+  "second_fluid": "goety:end_mineral",
+  "substrate": "betterend:azure_jadestone",
+  "result": "betterend:azure_jadestone"
+}

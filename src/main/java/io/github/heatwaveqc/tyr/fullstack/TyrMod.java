@@ -11,6 +11,6 @@ public final class TyrMod {
     public TyrMod(IEventBus bus) {
         ProducerRecipeReload.register();
         FontRegistration.register(bus);
-        GeologicalWorldInteractions.register(bus);
+        GeologicalWorldInteractions.register();
     }
 }

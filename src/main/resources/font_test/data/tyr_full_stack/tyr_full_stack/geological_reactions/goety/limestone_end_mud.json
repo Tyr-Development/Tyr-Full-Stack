@@ -1,0 +1,6 @@
+{
+  "geometry": "native_side_flow",
+  "first_fluid": "goety:end_mineral",
+  "second_fluid": "goety:end_mud",
+  "result": "goety:end_limestone"
+}
