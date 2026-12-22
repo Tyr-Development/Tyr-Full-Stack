@@ -47,6 +47,7 @@ tasks.withType(Jar).configureEach {
 // The client adapters and the five pinned common source files are never bundled in Full Stack.
 def libraryCandidate = '99c0082702196e6bb1ff67881b6dece0127a1378'
 def sourceDigests = [
+    'META-INF/neoforge.mods.toml': '3625f7b17ed594e065ecc29552b98e1b988dec79942146a5a0ccc9c17440ed97',
     'TyrLibrary.java': '441b9843014519e3e007e37e7cf890ff23ae53715328cb051779cb8ed2f8b7df',
     'registry/RegistrationCatalog.java': '55ac745b448f26ac42363df922f93549192b5c90d4f20ec9e73139c547d34d33',
     'discovery/MachineDiscovery.java': '7f0550e6e3f20fb2d4eb9c6f1bf289927834be72e95c42e9de57bf6c3444f0da',
@@ -60,8 +61,9 @@ def fetchCandidate = tasks.register("fetchCandidateSources") {
     doLast {
         sourceDigests.each { relative, digest ->
             def file = candidateSources.get().file(relative).asFile
+            def folder = relative.endsWith('.java') ? 'java/io/github/heatwaveqc/tyr/library/' : 'resources/'
             def url = new URI("https://raw.githubusercontent.com/Tyr-Development/Tyr-Library/" + libraryCandidate +
-                "/src/main/java/io/github/heatwaveqc/tyr/library/" + relative)
+                "/src/main/" + folder + relative)
             byte[] bytes = url.toURL().bytes
             if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != digest)
                 throw new GradleException("Unexpected source for " + relative)
@@ -70,12 +72,13 @@ def fetchCandidate = tasks.register("fetchCandidateSources") {
         }
     }
 }
-def compileCandidate = tasks.register('compileCandidate', JavaCompile) {
-    dependsOn fetchCandidate
-    source candidateSources
-    classpath = configurations.compileClasspath
-    destinationDirectory = layout.buildDirectory.dir("library-classes")
+// Give the fixture its own NeoForge mod root, so both modules use the bootstrapped game classes.
+def candidate = sourceSets.create('libraryCandidate') {
+    java.srcDir(fetchCandidate)
+    resources.srcDir(fetchCandidate)
+    resources.include('META-INF/neoforge.mods.toml')
+    compileClasspath = configurations.compileClasspath
 }
-def libraryClasses = files(compileCandidate.flatMap { it.destinationDirectory })
-tasks.named('compileJava', JavaCompile) { classpath += libraryClasses }
-dependencies { testImplementation libraryClasses }
+neoForge.mods.create('tyr_library') { sourceSet(candidate) }
+tasks.named('compileJava', JavaCompile) { classpath += candidate.output }
+dependencies { testImplementation candidate.output }
