@@ -487,4 +487,24 @@ class ProducerRuntimeTest {
         assertEquals(1,scans.get());
         assertEquals(64,world.balance);
     }
+
+    @Test void bothChannelsSharePaidFractionForOneBoundaryOnly() {
+        var runtime=new ProducerRuntime(ProducerTopologyTest.font(),()->{});
+        var world=new World() {
+            @Override public Map<ResourceKey,Long> repairDivisors() { return Map.of(FE,25L); }
+            @Override public Optional<ProducerRuntime.Job> job(Channel channel) {
+                return Optional.of(new ProducerRuntime.Job("wear",25,recipe(false),
+                    Map.of(COBBLE.item(),channel.outputs().getFirst()),Map.of(),new VirtualWear(1,0,Map.of(FE,3L))));
+            }
+        };
+        world.balance=1;
+        ticks(runtime,world,100,100);
+        assertEquals(1,world.debits);
+        assertEquals(4,runtime.inventory().count("ns_primary"));
+        assertEquals(4,runtime.inventory().count("ew_primary"));
+        ticks(runtime,world,100,100);
+        assertEquals(4,runtime.inventory().count("ns_primary"));
+        assertEquals(4,runtime.inventory().count("ew_primary"));
+        assertEquals(50,runtime.diagnosticSnapshot().warningTicksRemaining());
+    }
 }

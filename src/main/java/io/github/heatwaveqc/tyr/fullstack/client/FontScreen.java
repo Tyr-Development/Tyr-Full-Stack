@@ -13,7 +13,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 
 /** Two distinct production tracks with hoverable diagnostics and true buffer counts. */
-@EventBusSubscriber(modid="tyr_full_stack",bus=EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@EventBusSubscriber(modid="tyr_full_stack",value=Dist.CLIENT)
 public final class FontScreen extends AbstractContainerScreen<FontMenu> {
     @SubscribeEvent public static void reload(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager->FontRenderer.reset());
@@ -41,7 +41,7 @@ public final class FontScreen extends AbstractContainerScreen<FontMenu> {
             g.fill(a,b,a+16,b+16,0xff08181e);
         }
     }
-    @Override protected void renderLabels(GuiGraphics g,int x,int y) {
+    @Override protected void renderLabels(GuiGraphics g,int mouseX,int mouseY) {
         g.drawCenteredString(font,title,99,5,0xfff2d29a);
         g.drawString(font,label(menu.enabled()?"tool":"disabled"),10,21,0xffe4d2ad,false);
         for(int i=0;i<2;i++) {

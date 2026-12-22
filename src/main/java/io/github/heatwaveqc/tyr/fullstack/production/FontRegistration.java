@@ -183,7 +183,7 @@ public final class FontRegistration {
                         for(var option:recipe.production().paymentOptions()) for(var req:option.requirements())
                             if(req.resource().id().startsWith("fluid:")) fluids.add(req.resource());
                     for(var key:settings.prices().keySet()) if(key.id().startsWith("fluid:")) fluids.add(key);
-                    environment=providerEnvironment(access.range(),access,access,access,fluids,settings.prices(),Map.of());
+                    environment=providerEnvironment(access,fluids,settings);
                 }
             }
             if(environment!=null) {
@@ -233,6 +233,8 @@ public final class FontRegistration {
                 if(items==null || !occupied && !enabled()) return stack;
                 var result=occupied?FluidUtil.tryFillContainerAndStow(stack,tank,items,1000,player,true)
                     :FluidUtil.tryEmptyContainerAndStow(stack,tank,items,1000,player,true);
+                if(occupied && !direct && !result.isSuccess() && enabled())
+                    result=FluidUtil.tryEmptyContainerAndStow(stack,tank,items,1000,player,true);
                 if(result.isSuccess()) return result.getResult();
                 if(occupied || FluidUtil.getFluidHandler(stack).isPresent()) return stack;
             }
@@ -254,22 +256,18 @@ public final class FontRegistration {
             handleUpdateTag(packet.getTag(),lookup);
         }
 
-        ProducerRuntime.Environment providerEnvironment(ProviderDiscovery.Range range,ForgeEnergyProvider.Access access,
-                StationaryMagicProvider.Access magicAccess,StationaryFluidProvider.Access fluidAccess,
-                Set<ResourceKey> fluidWhitelist,Map<ResourceKey,Long> wearCosts,Map<ResourceKey,Long> operatingCosts) {
+        private ProducerRuntime.Environment providerEnvironment(FontAccess access,Set<ResourceKey> fluidWhitelist,FontSettings settings) {
             if(!live() || !(getLevel() instanceof ServerLevel server))
                 throw new IllegalStateException("Provider environment requires loaded server tile");
-            var wear=Map.copyOf(wearCosts);
-            var operating=Map.copyOf(operatingCosts);
             java.util.function.BooleanSupplier attached=()->live() && getLevel()==server;
             var providers=new ArrayList<ProviderDiscovery.Provider>();
             providers.add(new ForgeEnergyProvider(server,attached,access));
-            providers.addAll(StationaryMagicProvider.installed(server,attached,magicAccess));
-            providers.addAll(AdditionalMagicProviders.installed(server,attached,magicAccess));
-            providers.add(new StationaryFluidProvider(server,attached,fluidAccess,fluidWhitelist));
+            providers.addAll(StationaryMagicProvider.installed(server,attached,access));
+            providers.addAll(AdditionalMagicProviders.installed(server,attached,access));
+            providers.add(new StationaryFluidProvider(server,attached,access,fluidWhitelist));
             var installed=List.copyOf(providers);
-            return ProviderDiscovery.environment(channel->miningJob(channel,wear,operating),
-                ()->ProviderDiscovery.discover(getBlockPos(),range,server::hasChunkAt,attached,installed),attached,current.font().orElseThrow().divisors());
+            return ProviderDiscovery.environment(channel->miningJob(channel,settings.prices(),Map.of()),
+                ()->ProviderDiscovery.discover(getBlockPos(),access.range(),server::hasChunkAt,attached,installed),attached,settings.divisors());
         }
 
         /** Internal single match, then native work quote per weighted outcome. */
