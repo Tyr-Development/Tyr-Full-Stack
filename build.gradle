@@ -43,42 +43,31 @@ tasks.withType(Jar).configureEach {
     from('THIRD_PARTY_NOTICES.md')
 }
 
-// DRAFT ONLY. Remove this isolated compile fixture and pin the verified public 0.3.0 JAR before handoff.
-// The client adapters and the five pinned common source files are never bundled in Full Stack.
-def libraryCandidate = '99c0082702196e6bb1ff67881b6dece0127a1378'
-def sourceDigests = [
-    'META-INF/neoforge.mods.toml': '3625f7b17ed594e065ecc29552b98e1b988dec79942146a5a0ccc9c17440ed97',
-    'TyrLibrary.java': '441b9843014519e3e007e37e7cf890ff23ae53715328cb051779cb8ed2f8b7df',
-    'registry/RegistrationCatalog.java': '55ac745b448f26ac42363df922f93549192b5c90d4f20ec9e73139c547d34d33',
-    'discovery/MachineDiscovery.java': '7f0550e6e3f20fb2d4eb9c6f1bf289927834be72e95c42e9de57bf6c3444f0da',
-    'discovery/MachineDisplay.java': '28f1829a62fad0911cad6370b4f99c1b4511ec41aab0d26d24fc74b73e654bf7',
-    'discovery/MachinePages.java': '63aacdca273e1e93666b8b3c1afa4ce5d487d461e5a3a2d106fd98824fc1d8ba',
-]
-def candidateSources = layout.buildDirectory.dir("library-source/" + libraryCandidate)
-def fetchCandidate = tasks.register("fetchCandidateSources") {
-    inputs.properties(sourceDigests)
-    outputs.dir(candidateSources)
+// Immutable 0.3.0, independently verified in Tyr-Library run 51234041428.
+// Only the optional viewer adapter needs this API. Never package the Library.
+def libraryVersion = '0.3.0'
+def librarySha256 = '81379cc017528d6b297bb57567409918fc90ca06b222c988cc27181e09b54a6c'
+def libraryName = "tyr_library-${libraryVersion}.jar"
+def libraryJar = layout.buildDirectory.file("dependencies/" + libraryName)
+def verifyLibrary = tasks.register("verifyLibrary") {
+    inputs.property("libraryVersion", libraryVersion)
+    inputs.property("librarySha256", librarySha256)
+    outputs.file(libraryJar)
+    outputs.upToDateWhen { false }
     doLast {
-        sourceDigests.each { relative, digest ->
-            def file = candidateSources.get().file(relative).asFile
-            def folder = relative.endsWith('.java') ? 'java/io/github/heatwaveqc/tyr/library/' : 'resources/'
-            def url = new URI("https://raw.githubusercontent.com/Tyr-Development/Tyr-Library/" + libraryCandidate +
-                "/src/main/" + folder + relative)
-            byte[] bytes = url.toURL().bytes
-            if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != digest)
-                throw new GradleException("Unexpected source for " + relative)
-            file.parentFile.mkdirs()
-            file.bytes = bytes
+        def jar = libraryJar.get().asFile
+        def uri = new URI("https://github.com/Tyr-Development/Tyr-Library/releases/download/v${libraryVersion}/${libraryName}")
+        byte[] bytes = jar.isFile() ? jar.bytes : uri.toURL().bytes
+        if (bytes.length != 125047 || MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != librarySha256)
+            throw new GradleException("Unexpected Tyr Library binary: " + libraryName)
+        if (!jar.isFile()) {
+            jar.parentFile.mkdirs()
+            jar.bytes = bytes
         }
     }
 }
-// Give the fixture its own NeoForge mod root, so both modules use the bootstrapped game classes.
-def candidate = sourceSets.create('libraryCandidate') {
-    java.srcDir(fetchCandidate)
-    resources.srcDir(fetchCandidate)
-    resources.include('META-INF/neoforge.mods.toml')
-    compileClasspath = configurations.compileClasspath
+def libraryBinary = files(libraryJar).builtBy(verifyLibrary)
+dependencies {
+    compileOnly libraryBinary
+    testImplementation libraryBinary
 }
-neoForge.mods.create('tyr_library') { sourceSet(candidate) }
-tasks.named('compileJava', JavaCompile) { classpath += candidate.output }
-dependencies { testImplementation candidate.output }
