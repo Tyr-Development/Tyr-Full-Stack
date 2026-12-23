@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
@@ -21,7 +22,7 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
-tasks.named('test', Test) { useJUnitPlatform() }
+tasks.named('test', Test) { useJUnitPlatform(); testLogging { exceptionFormat = 'full' } }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
     def properties = [
@@ -40,4 +41,33 @@ neoForge.ideSyncTask generateModMetadata
 tasks.withType(Jar).configureEach {
     from('LICENSE')
     from('THIRD_PARTY_NOTICES.md')
+}
+
+// Immutable 0.3.0, independently verified in Tyr-Library run 51234041428.
+// Only the optional viewer adapter needs this API. Never package the Library.
+def libraryVersion = '0.3.0'
+def librarySha256 = '81379cc017528d6b297bb57567409918fc90ca06b222c988cc27181e09b54a6c'
+def libraryName = "tyr_library-${libraryVersion}.jar"
+def libraryJar = layout.buildDirectory.file("dependencies/" + libraryName)
+def verifyLibrary = tasks.register("verifyLibrary") {
+    inputs.property("libraryVersion", libraryVersion)
+    inputs.property("librarySha256", librarySha256)
+    outputs.file(libraryJar)
+    outputs.upToDateWhen { false }
+    doLast {
+        def jar = libraryJar.get().asFile
+        def uri = new URI("https://github.com/Tyr-Development/Tyr-Library/releases/download/v${libraryVersion}/${libraryName}")
+        byte[] bytes = jar.isFile() ? jar.bytes : uri.toURL().bytes
+        if (bytes.length != 125047 || MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != librarySha256)
+            throw new GradleException("Unexpected Tyr Library binary: " + libraryName)
+        if (!jar.isFile()) {
+            jar.parentFile.mkdirs()
+            jar.bytes = bytes
+        }
+    }
+}
+def libraryBinary = files(libraryJar).builtBy(verifyLibrary)
+dependencies {
+    compileOnly libraryBinary
+    testImplementation libraryBinary
 }

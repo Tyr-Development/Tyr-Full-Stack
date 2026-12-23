@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.*;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.Items;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,6 +70,60 @@ class FontPackTest {
         assertEquals(basalt.project(font).getFirst().sockets().reversed(),basalt.project(font).getLast().sockets());
         var duplicate=defs.contacts().values().iterator().next();
         assertThrows(IllegalArgumentException.class,()->GeologicalWorldInteractions.index(List.of(duplicate,duplicate)));
+    }
+
+    @Test void viewerUsesEnabledGuideDeduplicatesStoneAndSeparatesExternalLava() throws Exception {
+        var reactions=new ArrayList<GeologicalReaction>();
+        var recipes=new ArrayList<ProducerRecipeDefinition>();
+        var id=FontRegistration.ID;
+        for(var name:List.of("cobblestone","stone","obsidian","basalt")) {
+            var reaction=GeologicalReaction.decode(ResourceLocation.parse("example:"+name),
+                read(root.resolve("tyr_full_stack/geological_reactions/vanilla/"+name+".json")));
+            reactions.add(reaction);
+            recipes.addAll(reaction.project(id));
+        }
+        var topology=Map.of(id,FontRegistration.bundledTopology());
+        var catalog=new ProducerRecipeCatalog(recipes);
+        var disabled=new ProducerDefinitions(topology,catalog,reactions);
+        assertTrue(FontViewer.pages(disabled).isEmpty());
+        var settings=FontSettings.decode(read(root.resolve("tyr_full_stack/font.json")),recipes);
+        var enabled=new ProducerDefinitions(topology,catalog,reactions,Optional.of(settings));
+        var pages=FontViewer.pages(enabled);
+        assertEquals(FontGuide.examples(enabled).stream().map(GeologicalReaction::id).toList(),
+            pages.stream().map(page->page.source()).toList());
+        assertEquals(3,pages.size());
+        var stone=pages.stream().filter(r->r.source().getPath().equals("stone")).findFirst().orElseThrow();
+        assertTrue(stone.consumed().isEmpty());
+        assertEquals(2,stone.retained().size());
+        assertEquals(List.of(Items.COBBLESTONE,Items.STONE),stone.outputs().stream().map(s->s.item().getItem()).toList());
+        assertFalse(stone.outputs().getLast().notes().equals(stone.outputs().getFirst().notes()));
+        assertTrue(stone.outputs().getLast().item().getComponentsPatch().isEmpty());
+        var paid=pages.stream().filter(r->r.source().getPath().equals("obsidian")).findFirst().orElseThrow();
+        assertEquals(3,paid.retained().size());
+        assertTrue(paid.retained().getLast().item().is(Items.OBSIDIAN));
+        assertEquals(1000,paid.retained().getFirst().fluid().getAmount());
+        assertEquals(1000,paid.consumed().getFirst().fluid().getAmount());
+        assertEquals(net.minecraft.world.level.material.Fluids.LAVA,paid.consumed().getFirst().fluid().getFluid());
+        var basalt=pages.stream().filter(r->r.source().getPath().equals("basalt")).findFirst().orElseThrow();
+        assertTrue(basalt.retained().get(1).item().is(Items.BLUE_ICE));
+        assertTrue(basalt.retained().getLast().item().is(Items.SOUL_SOIL));
+        assertTrue(FontViewer.pages(ProducerDefinitions.EMPTY).isEmpty());
+    }
+
+    @Test void weightedNotesAreSharedWithGuideAndAlternateCostsAreNotMandatory() {
+        var production=new ProductionRecipe(List.of(new ProductionRecipe.Outcome("minecraft:sand",1,799),
+            new ProductionRecipe.Outcome("minecraft:clay",1,1)),List.of(
+                new ProductionRecipe.PaymentGroup(List.of(new ProductionRecipe.Requirement(
+                    new ProductionRecipe.ResourceKey("fluid:minecraft:water"),1000))),
+                new ProductionRecipe.PaymentGroup(List.of(new ProductionRecipe.Requirement(
+                    new ProductionRecipe.ResourceKey("neoforge:fe"),1024)))));
+        var weighted=new GeologicalReaction(ResourceLocation.parse("test:weighted"),GeologicalReaction.Geometry.NATIVE_SIDE_FLOW,
+            ResourceLocation.parse("minecraft:lava"),ResourceLocation.parse("minecraft:water"),null,production,Map.of());
+        var page=FontViewer.page(weighted);
+        assertEquals(2,page.outputs().size());
+        assertTrue(page.consumed().isEmpty());
+        assertEquals(FontGuide.notes(weighted,production.outputs().getLast()),page.outputs().getLast().notes());
+        assertEquals(FontGuide.label("chance",1L,800),page.outputs().getLast().notes().getFirst());
     }
 
     @Test void recipeInputsAndPersistentAppearanceAgree() throws Exception {

@@ -76,6 +76,11 @@ public final class FontRegistration {
     private FontRegistration() {}
     public static void register(IEventBus bus) {
         BLOCKS.register(bus); TILES.register(bus); ITEMS.register(bus); MENUS.register(bus);
+        // Keep the machine and its built-in guide usable on the previous pack baseline.
+        net.neoforged.fml.ModList.get().getModContainerById("tyr_library").ifPresent(library -> {
+            if(library.getModInfo().getVersion().compareTo(new org.apache.maven.artifact.versioning.DefaultArtifactVersion("0.3.0"))>=0)
+                FontViewer.register();
+        });
         bus.addListener((AddPackFindersEvent event)->event.addPackFinders(
             ResourceLocation.fromNamespaceAndPath(ModIdentity.ID,"font_test"),PackType.SERVER_DATA,
             Component.literal("Geomantic Font • test"),PackSource.FEATURE,false,Pack.Position.TOP));
